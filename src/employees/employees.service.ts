@@ -1,4 +1,4 @@
-import { randomBytes } from 'crypto';
+import { randomInt } from 'crypto';
 import {
   Injectable,
   ConflictException,
@@ -361,9 +361,7 @@ export class EmployeesService {
 
       return tx.employee.create({
         data: {
-          employeeNo:
-            dto.employeeNo ||
-            BigInt('0x' + randomBytes(10).toString('hex')).toString(),
+          employeeNo: dto.employeeNo || (await this.generateEmployeeNo(tx)),
           fullName: dto.fullName,
           gender: dto.gender,
           birthDate: dto.birthDate ? new Date(dto.birthDate) : undefined,
@@ -381,6 +379,19 @@ export class EmployeesService {
         include: { department: true, position: true },
       });
     });
+  }
+
+  /** Generate a unique 10-digit numeric ID for Hikvision terminals. */
+  private async generateEmployeeNo(tx: Prisma.TransactionClient): Promise<string> {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const employeeNo = String(randomInt(1_000_000_000, 10_000_000_000));
+      const existing = await tx.employee.findUnique({
+        where: { employeeNo },
+        select: { id: true },
+      });
+      if (!existing) return employeeNo;
+    }
+    throw new ConflictException('10 xonali Terminal ID yaratilmadi, qayta urinib ko‘ring');
   }
 
   async update(
