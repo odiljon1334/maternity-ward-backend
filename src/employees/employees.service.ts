@@ -382,7 +382,9 @@ export class EmployeesService {
   }
 
   /** Generate a unique 10-digit numeric ID for Hikvision terminals. */
-  private async generateEmployeeNo(tx: Prisma.TransactionClient): Promise<string> {
+  private async generateEmployeeNo(
+    tx: Prisma.TransactionClient,
+  ): Promise<string> {
     for (let attempt = 0; attempt < 20; attempt += 1) {
       const employeeNo = String(randomInt(1_000_000_000, 10_000_000_000));
       const existing = await tx.employee.findUnique({
@@ -391,7 +393,9 @@ export class EmployeesService {
       });
       if (!existing) return employeeNo;
     }
-    throw new ConflictException('10 xonali Terminal ID yaratilmadi, qayta urinib ko‘ring');
+    throw new ConflictException(
+      '10 xonali Terminal ID yaratilmadi, qayta urinib ko‘ring',
+    );
   }
 
   async update(
