@@ -468,7 +468,7 @@ export class HikvisionService implements OnModuleInit, OnModuleDestroy {
     devIndex: string,
     employeeNo: string,
     imageBuffer: Buffer,
-    opts: { compressed?: boolean } = {},
+    opts: { compressed?: boolean; replace?: boolean } = {},
   ) {
     if (!devIndex) throw new Error('Hikvision devIndex is required');
     if (!employeeNo) throw new Error('Hikvision employeeNo is required');
@@ -479,25 +479,32 @@ export class HikvisionService implements OnModuleInit, OnModuleDestroy {
       ? imageBuffer
       : await this.compressFace(imageBuffer);
 
-    // deliverPerson rasmni oldindan tekshiradi (compressed=true); boshqa chaqiruvlar uchun shu yerda
-    if (!opts.compressed) await this.validateProfilePhoto(compressed);
+    await this.validateProfilePhoto(compressed);
 
     this.logger.log(
       `Hikvision Face upload: employee=${employeeNo}, devIndex=${devIndex}, ` +
         `original=${imageBuffer.length}b → compressed=${compressed.length}b`,
     );
 
-    // Yuz FAQAT FaceDataRecord (POST) orqali yuklanadi; FDSetUp ishlatilmaydi.
-    const url = this.buildUrl('/ISAPI/Intelligent/FDLib/FaceDataRecord', {
-      format: 'json',
-      devIndex,
-    });
+    const url = this.buildUrl(
+      opts.replace
+        ? '/ISAPI/Intelligent/FDLib/FDSetUp'
+        : '/ISAPI/Intelligent/FDLib/FaceDataRecord',
+      {
+        format: 'json',
+        devIndex,
+      },
+    );
 
     const createForm = () => {
       const form = new FormData();
       form.append(
         'FaceDataRecord',
-        JSON.stringify({ FaceInfo: { employeeNo, faceLibType: 'blackFD' } }),
+        JSON.stringify(
+          opts.replace
+            ? { faceLibType: 'blackFD', FDID: '1', FPID: employeeNo }
+            : { FaceInfo: { employeeNo, faceLibType: 'blackFD' } },
+        ),
         { contentType: 'application/json' },
       );
       form.append('FaceImage', compressed, {
@@ -515,14 +522,13 @@ export class HikvisionService implements OnModuleInit, OnModuleDestroy {
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
       try {
         const response = await this.digestMultipartRequest(
-          'POST',
+          opts.replace ? 'PUT' : 'POST',
           url,
           createForm,
         );
         this.logger.log(
-          `Hikvision Face uploaded: employee=${employeeNo}` +
-            (attempt > 1 ? ` (attempt ${attempt})` : '') +
-            ` response=${JSON.stringify(response.data).slice(0, 300)}`,
+          `Hikvision Face uploaded successfully: employee=${employeeNo}` +
+            (attempt > 1 ? ` (attempt ${attempt})` : ''),
         );
         return response.data;
       } catch (err: any) {
@@ -1118,6 +1124,13 @@ export class HikvisionService implements OnModuleInit, OnModuleDestroy {
         throw Error('WAIT:Terminaldan olib tashlash hali tasdiqlanmadi');
       return;
     }
+    // Eshik huquqi va jadval shabloni bo'lmasa terminal yuzni topadi, lekin rad etadi.
+    const hasRights =
+      !!existing?.doorRight &&
+      Array.isArray(existing?.RightPlan) &&
+      existing.RightPlan.some(
+        (p: any) => String(p?.planTemplateNo ?? '').trim() !== '',
+      );
     if (
       task.deliveredPhotoUrl === task.photoUrl &&
       existing?.name === task.fullName &&
@@ -1125,6 +1138,7 @@ export class HikvisionService implements OnModuleInit, OnModuleDestroy {
       existing?.Valid?.enable === true &&
       existing?.Valid?.beginTime === '2020-01-01T00:00:00' &&
       existing?.Valid?.endTime === '2037-12-31T23:59:59' &&
+      hasRights &&
       Number(existing?.numOfFace ?? 0) > 0
     ) {
       await fence();
@@ -1157,23 +1171,6 @@ export class HikvisionService implements OnModuleInit, OnModuleDestroy {
         `${(error as any)?.getStatus?.() === 400 ? 'ERROR' : 'WAIT'}:${message}`,
       );
     }
-
-    const hasFace = Number(existing?.numOfFace ?? 0) > 0;
-    const needFaceUpload =
-      !!face && (task.photoUrl !== task.deliveredPhotoUrl || !hasFace);
-
-    // FaceDataRecord (POST) mavjud yuzda "AlreadyExist" beradi, shuning uchun yuzni
-    // almashtirishdan oldin xodim (va yuzi) standart UserInfo/Delete bilan olib tashlanadi.
-    if (needFaceUpload && hasFace) {
-      await fence();
-      this.checkDeviceAck(
-        await this.deletePerson(terminal.devIndex, task.employeeNo),
-      );
-      await fence();
-      if (await this.readTerminalPerson(terminal.devIndex, task.employeeNo))
-        throw Error('WAIT:Eski yuz yozuvi terminaldan hali olib tashlanmadi');
-    }
-
     await fence();
     const response = await this.digestRequest(
       'PUT',
@@ -1193,18 +1190,26 @@ export class HikvisionService implements OnModuleInit, OnModuleDestroy {
               endTime: '2037-12-31T23:59:59',
               timeType: 'local',
             },
+            doorRight: hasRights ? existing.doorRight : '1',
+            RightPlan: hasRights
+              ? existing.RightPlan
+              : [{ doorNo: 1, planTemplateNo: '1' }],
           },
         },
       },
     );
     this.checkDeviceAck(response.data);
-
-    if (needFaceUpload) {
+    if (
+      face &&
+      (task.photoUrl !== task.deliveredPhotoUrl ||
+        Number(existing?.numOfFace ?? 0) === 0)
+    ) {
       await fence();
       try {
         this.checkDeviceAck(
-          await this.addFacePicture(terminal.devIndex, task.employeeNo, face!, {
+          await this.addFacePicture(terminal.devIndex, task.employeeNo, face, {
             compressed: true,
+            replace: true,
           }),
         );
       } catch (error: any) {
@@ -1215,7 +1220,6 @@ export class HikvisionService implements OnModuleInit, OnModuleDestroy {
         throw error;
       }
     }
-
     await fence();
     const confirmed = await this.readTerminalPerson(
       terminal.devIndex,

@@ -78,6 +78,8 @@ describe('Durable employee terminal delivery', () => {
         beginTime: '2020-01-01T00:00:00',
         endTime: '2037-12-31T23:59:59',
       },
+      doorRight: '1',
+      RightPlan: [{ doorNo: 1, planTemplateNo: '1' }],
     });
     await svc.deliverPerson(
       { ...task, deliveredPhotoUrl: task.photoUrl },
@@ -87,6 +89,60 @@ describe('Durable employee terminal delivery', () => {
     expect(svc.digestRequest).not.toHaveBeenCalled();
     expect(svc.addFacePicture).not.toHaveBeenCalled();
     expect(svc.compressFace).not.toHaveBeenCalled();
+  });
+
+  it('confirmed person without door rights is repaired by SetUp only; face is untouched', async () => {
+    const { svc } = setup();
+    jest.spyOn(fs.promises, 'readFile').mockResolvedValue(Buffer.from('photo'));
+    svc.readTerminalPerson.mockResolvedValue({
+      employeeNo: '101',
+      name: 'Ali',
+      userType: 'normal',
+      Valid: {
+        enable: true,
+        beginTime: '2020-01-01T00:00:00',
+        endTime: '2037-12-31T23:59:59',
+      },
+      doorRight: '',
+      RightPlan: [{ doorNo: 1 }],
+      numOfFace: 1,
+    });
+    await svc.deliverPerson(
+      { ...task, deliveredPhotoUrl: task.photoUrl },
+      jest.fn(),
+    );
+    const person = svc.digestRequest.mock.calls[0][2].data.UserInfo;
+    expect(person.doorRight).toBe('1');
+    expect(person.RightPlan).toEqual([{ doorNo: 1, planTemplateNo: '1' }]);
+    expect(svc.addFacePicture).not.toHaveBeenCalled();
+    expect(svc.deletePerson).not.toHaveBeenCalled();
+  });
+  it('existing door rights are preserved, never overwritten with defaults', async () => {
+    const { svc } = setup();
+    jest.spyOn(fs.promises, 'readFile').mockResolvedValue(Buffer.from('photo'));
+    svc.readTerminalPerson.mockResolvedValue({
+      employeeNo: '101',
+      name: 'Ali',
+      userType: 'normal',
+      Valid: {
+        enable: true,
+        beginTime: '2020-01-01T00:00:00',
+        endTime: '2037-12-31T23:59:59',
+      },
+      doorRight: '1,2',
+      RightPlan: [
+        { doorNo: 1, planTemplateNo: '2' },
+        { doorNo: 2, planTemplateNo: '2' },
+      ],
+      numOfFace: 1,
+    });
+    await svc.deliverPerson({ ...task, deliveredPhotoUrl: null }, jest.fn());
+    const person = svc.digestRequest.mock.calls[0][2].data.UserInfo;
+    expect(person.doorRight).toBe('1,2');
+    expect(person.RightPlan).toEqual([
+      { doorNo: 1, planTemplateNo: '2' },
+      { doorNo: 2, planTemplateNo: '2' },
+    ]);
   });
 
   it('face-less stored photo is rejected before any terminal write', async () => {
