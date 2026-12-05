@@ -116,8 +116,15 @@ async function computeAutoBlock(
   const employeeCount = await prisma.employee.count({
     where: { hospitalId, firedAt: null },
   });
-  const expected = getMonthlyExpectedAmount(employeeCount);
-  if (expected <= 0) return false;
+  const hospital = await prisma.hospital.findUnique({
+    where: { id: hospitalId },
+    select: { customMonthlyPrice: true },
+  });
+  const custom = Number(hospital?.customMonthlyPrice);
+  const customMonthly = custom > 0 ? custom : null;
+  const expectedFor = (period: string) =>
+    getMonthlyExpectedAmount(employeeCount, { period, customMonthly });
+  if (employeeCount <= 0) return false;
 
   const current = periodOf(now);
   const since = addPeriods(current, -15);
@@ -139,7 +146,7 @@ async function computeAutoBlock(
       invoiceId: true,
     },
   });
-  const coverage = buildCoverage(payments);
+  const coverage = buildCoverage(payments, customMonthly);
 
   return [-3, -2, -1]
     .map((i) => addPeriods(current, i))
@@ -147,6 +154,6 @@ async function computeAutoBlock(
       const end = periodEnd(p).getTime();
       if (end <= trialEnd) return false; // sinov davrida tugagan oy
       if (now.getTime() - end < graceMs) return false; // imtiyozli muddat
-      return periodStatus(p, expected, coverage.get(p), now) === 'OVERDUE';
+      return periodStatus(p, expectedFor(p), coverage.get(p), now) === 'OVERDUE';
     });
 }

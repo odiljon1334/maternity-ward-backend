@@ -187,6 +187,7 @@ enum PaymentStatus {
 enum TrialLeadSource {
   WEB_FORM
   TELEGRAM_BOT
+  WEB_DEMO // Saytdagi "Demo ko'rish" formasi
 }
 
 enum TrialLeadStatus {
@@ -248,6 +249,10 @@ model Hospital {
   lastPaymentReminderAt     DateTime?
   lastPaymentReminderPeriod String? // "YYYY-MM" — shu oy uchun eslatma yuborilganmi
 
+  // 51+ xodimli muassasa bilan kelishilgan oylik narx (so'm). Bo'sh — standart
+  // narx (src/common/utils/pricing.util.ts). Superadmin panelda kiritadi.
+  customMonthlyPrice Decimal? @db.Decimal(12, 2)
+
   users                  User[]
   employees              Employee[]
   departments            Department[]
@@ -257,6 +262,7 @@ model Hospital {
   notifications          Notification[]
   payments               Payment[]
   subscriptionInvoices   SubscriptionInvoice[]
+  billingInvoices        BillingInvoice[]
   cameras                Camera[]
   hikTerminals           HikTerminal[]
   leaveRequests          LeaveRequest[]
@@ -518,11 +524,11 @@ model Employee {
   userId String? @unique
   user   User?   @relation(fields: [userId], references: [id])
 
-  telegramChatId String?
+  telegramChatId     String?
   // Shaxsiy Telegram (xodimning o'zi): ulangan vaqt va eslatmalar yoqilganmi.
   // Ulanish mobil ilovadagi bir martalik havola yoki raqamni ulashish orqali.
-  telegramLinkedAt  DateTime?
-  telegramReminders Boolean   @default(true)
+  telegramLinkedAt   DateTime?
+  telegramReminders  Boolean               @default(true)
   telegramLinkTokens TelegramLinkToken[]
   reminderLogs       EmployeeReminderLog[]
 
@@ -614,12 +620,12 @@ model Schedule {
   shiftId String?
   shift   ShiftTemplate? @relation(fields: [shiftId], references: [id])
 
-  date   DateTime
-  status ScheduleStatus @default(WORKING)
-  note   String?
+  date            DateTime
+  status          ScheduleStatus  @default(WORKING)
+  note            String?
   // Ta'til yozilishidan oldingi holat — ta'til qaytarilganda tiklanadi
   // (ilgari barcha kunlar, dam olish kunlari ham, WORKING bo'lib qolardi)
-  preLeaveStatus ScheduleStatus?
+  preLeaveStatus  ScheduleStatus?
   // Smena boshlanib bo'lgandan keyin berilgan grafik (bo'sh smena birjasi):
   // kechikish shu vaqtdan hisoblanadi. NULL — smena boshlanish vaqti.
   expectedStartAt DateTime?
@@ -725,14 +731,14 @@ model MonthlyScheduleEntry {
   shiftId String?
   shift   ShiftTemplate? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
 
-  entryType SchedulePlanEntryType @default(WORKING)
+  entryType                SchedulePlanEntryType @default(WORKING)
   // false — jadval/Excelda ko‘rinadi va Schedule sifatida nashr qilinadi,
   // ammo postning 720/744 soatlik qamrov normasiga qo‘shilmaydi.
-  countsTowardPostCoverage Boolean @default(true)
-  workDate  DateTime
-  startsAt  DateTime?
-  endsAt    DateTime?
-  note      String?
+  countsTowardPostCoverage Boolean               @default(true)
+  workDate                 DateTime
+  startsAt                 DateTime?
+  endsAt                   DateTime?
+  note                     String?
 
   primaryChangeRequests     ScheduleChangeRequest[] @relation("ScheduleChangePrimaryEntry")
   counterpartChangeRequests ScheduleChangeRequest[] @relation("ScheduleChangeCounterpartEntry")
@@ -821,13 +827,13 @@ model AttendanceRecord {
   coffeeLateMin Int       @default(0)
 
   // Mobil self check-in ma'lumotlari
-  checkInSource String? @default("TERMINAL") // TERMINAL | MOBILE | MANUAL
-  selfieUrl     String? // Check-in selfie rasmi yo'li
-  gpsLat        Float? // Check-in paytidagi koordinata
-  gpsLng        Float?
-  gpsAccuracy   Float? // GPS aniqligi (metr)
-  gpsVerified   Boolean @default(false)
-  faceVerified  Boolean @default(false)
+  checkInSource    String? @default("TERMINAL") // TERMINAL | MOBILE | MANUAL
+  selfieUrl        String? // Check-in selfie rasmi yo'li
+  gpsLat           Float? // Check-in paytidagi koordinata
+  gpsLng           Float?
+  gpsAccuracy      Float? // GPS aniqligi (metr)
+  gpsVerified      Boolean @default(false)
+  faceVerified     Boolean @default(false)
   // Yuzni check-in paytida tekshirib bo'lmadi (xizmat ishlamadi, profil
   // rasmi yo'q/yaroqsiz) — davomat qabul qilindi, fon vazifasi keyinroq
   // qayta tekshiradi. faceCheckReason — oxirgi natija sababi.
@@ -1281,29 +1287,29 @@ model BreakRecord {
 // ─────────────────────────────────────────────
 
 model Payment {
-  id                String        @id @default(uuid())
+  id                String               @id @default(uuid())
   hospitalId        String
-  hospital          Hospital      @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  hospital          Hospital             @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   payerName         String
-  amount            Decimal       @db.Decimal(12, 2)
-  type              PaymentType   @default(MONTHLY)
+  amount            Decimal              @db.Decimal(12, 2)
+  type              PaymentType          @default(MONTHLY)
   period            String? // "2026-03" — YYYY-MM
-  status            PaymentStatus @default(PAID)
-  paidAt            DateTime      @default(now())
+  status            PaymentStatus        @default(PAID)
+  paidAt            DateTime             @default(now())
   note              String?
   // Qoplama: `period` oyidan boshlab nechta kalendar oyi (oylik = 1, yillik = 12).
   // Hisob-kitob — src/payments/billing.util.ts
-  months            Int           @default(1)
+  months            Int                  @default(1)
   // Telegram to'lov uchun qo'shimcha fieldlar
   employeeCount     Int? // To'lov vaqtidagi xodimlar soni
   validUntil        DateTime? // Qoplamaning oxirgi oyining oxiri
-  telegramPaymentId String?       @unique // Telegram charge_id — bir to'lov ikki marta yozilmasin
+  telegramPaymentId String?              @unique // Telegram charge_id — bir to'lov ikki marta yozilmasin
   providerPaymentId String? // To'lov provayderining (Click/Payme) charge id si
   paidByChatId      String? // Kim to'ladi (chatId)
-  invoiceId         String?       @unique
+  invoiceId         String?              @unique
   invoice           SubscriptionInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
 
   @@index([hospitalId, period])
   @@index([hospitalId, validUntil])
@@ -1339,6 +1345,63 @@ model SubscriptionInvoice {
 
   @@index([hospitalId, status])
   @@index([status, expiresAt])
+}
+
+enum BillingInvoiceStatus {
+  DRAFT
+  SENT // Telegram orqali direktorga yuborildi
+  PAID // To'lov yozildi (Payment yaratildi)
+  CANCELLED
+}
+
+/// Bank o'tkazmasi uchun hisob-varaq (superadmin paneldan). Telegram to'lov
+/// invoysidan (SubscriptionInvoice) farqli: PDF hujjat, rekvizitlar bilan.
+/// To'landi deb belgilansa — oddiy Payment yoziladi va qoplamaga kiradi.
+model BillingInvoice {
+  id            String               @id @default(uuid())
+  number        String               @unique // "SP-2027-0001"
+  hospitalId    String
+  hospital      Hospital             @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  startPeriod   String // "YYYY-MM"
+  months        Int                  @default(1)
+  employeeCount Int
+  unitPrice     Decimal              @db.Decimal(12, 2) // bir oy uchun, so'm
+  amount        Decimal              @db.Decimal(12, 2) // jami, so'm
+  description   String
+  note          String?
+  status        BillingInvoiceStatus @default(DRAFT)
+  dueDate       DateTime
+  sentAt        DateTime?
+  paidAt        DateTime?
+  paymentId     String?              @unique
+  createdById   String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([hospitalId, status])
+  @@index([status, dueDate])
+}
+
+/// StaffPlusPRO (ijrochi) rekvizitlari — yagona yozuv (id = "default").
+/// Shartnoma va hisob-varaq PDF'larida chiqadi; panelda tahrirlanadi.
+model CompanyProfile {
+  id             String   @id @default("default")
+  brandName      String   @default("StaffPlusPRO")
+  legalName      String   @default("")
+  directorName   String   @default("")
+  inn            String   @default("") // STIR
+  bankName       String   @default("")
+  bankAccount    String   @default("") // h/r
+  mfo            String   @default("")
+  oked           String   @default("")
+  address        String   @default("")
+  phone          String   @default("")
+  email          String   @default("")
+  telegram       String   @default("")
+  logoUrl        String?
+  invoicePrefix  String   @default("SP")
+  invoiceDueDays Int      @default(10)
+  updatedAt      DateTime @updatedAt
 }
 
 // ─────────────────────────────────────────────

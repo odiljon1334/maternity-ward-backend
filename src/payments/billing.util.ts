@@ -126,6 +126,7 @@ function startPeriodOf(p: CoveragePayment): string | null {
 /** To'lovlar ro'yxatidan oy → qoplama xaritasi */
 export function buildCoverage(
   payments: CoveragePayment[],
+  customMonthly: number | null = null,
 ): Map<string, PeriodCoverage> {
   const map = new Map<string, PeriodCoverage>();
   const get = (period: string) => {
@@ -153,11 +154,12 @@ export function buildCoverage(
       c.recognized += amount;
       if (p.invoiceId) c.settled = true;
       if (p.employeeCount != null && p.employeeCount > 0) {
-        // Kelishilgan narx (501+) — tizimda aniq narx yo'q: operator
-        // kiritgan to'lov oyni qoplaydi
-        const snap = getStaffPricing(p.employeeCount).negotiated
+        // To'lov oyidagi narx bilan; kelishilgan narx hali yozilmagan
+        // bo'lsa — operator kiritgan to'lov oyni qoplaydi
+        const opts = { period: start, customMonthly };
+        const snap = getStaffPricing(p.employeeCount, opts).negotiated
           ? 0
-          : getMonthlyExpectedAmount(p.employeeCount);
+          : getMonthlyExpectedAmount(p.employeeCount, opts);
         c.snapshotExpected =
           c.snapshotExpected == null
             ? snap
@@ -223,12 +225,16 @@ export function periodPaidAmount(
  */
 export function lastPaidPeriod(
   coverage: Map<string, PeriodCoverage>,
-  expectedAmount: number,
+  expectedAmount: number | ((period: string) => number),
 ): string | null {
   let last: string | null = null;
   for (const [period, c] of coverage) {
+    const expected =
+      typeof expectedAmount === 'function'
+        ? expectedAmount(period)
+        : expectedAmount;
     if (
-      isPeriodCovered(expectedAmount, c) &&
+      isPeriodCovered(expected, c) &&
       (!last || comparePeriods(period, last) > 0)
     )
       last = period;

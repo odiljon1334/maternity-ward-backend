@@ -578,9 +578,10 @@ export class SupportBotService implements OnModuleInit {
     data: TrialContractData,
     username: string,
     chatId?: number | string,
+    title = '🆕 <b>Yangi LEAD — Support bot orqali</b>',
   ): string {
     const lines = [
-      '🆕 <b>Yangi LEAD — Support bot orqali</b>',
+      title,
       '',
       `👤 F.I.Sh: <b>${escapeHtml(data.fullName)}</b>`,
       `📞 Telefon: <code>${escapeHtml(data.phone)}</code>`,
@@ -605,6 +606,7 @@ export class SupportBotService implements OnModuleInit {
   async notifyLeadFromWebForm(
     data: TrialContractData,
     extraLine?: string,
+    kind: 'trial' | 'demo' = 'trial',
   ): Promise<void> {
     if (!this.bot) {
       this.logger.warn(
@@ -623,11 +625,38 @@ export class SupportBotService implements OnModuleInit {
 
     let text = this.buildLeadSummaryText(
       data,
-      '🌐 Veb-sayt (14 kunlik sinov formasi)',
+      kind === 'demo'
+        ? "🌐 Veb-sayt (demo ko'rish formasi)"
+        : '🌐 Veb-sayt (14 kunlik sinov formasi)',
+      undefined,
+      kind === 'demo'
+        ? "🎬 <b>Yangi DEMO so'rovi — veb-sayt</b>"
+        : '🆕 <b>Yangi 14 kunlik sinov so\'rovi — veb-sayt</b>',
     );
     if (extraLine) text += `\n${extraLine}`;
 
     await this.sendLeadNotification(text, pdfBuffer);
+  }
+
+  /** Lead (mijoz) chatiga hujjat yuborish — panel "Shartnomani yuborish" tugmasi */
+  async sendDocumentToChat(
+    chatId: string,
+    pdf: Buffer,
+    filename: string,
+    captionHtml: string,
+  ): Promise<boolean> {
+    if (!this.bot) return false;
+    try {
+      await this.bot.telegram.sendDocument(
+        chatId,
+        { source: pdf, filename },
+        { caption: captionHtml, parse_mode: 'HTML' },
+      );
+      return true;
+    } catch (e) {
+      this.logger.warn(`Hujjat yuborilmadi chat=${chatId}: ${e}`);
+      return false;
+    }
   }
 
   /**
