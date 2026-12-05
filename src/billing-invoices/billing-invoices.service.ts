@@ -111,7 +111,7 @@ export class BillingInvoicesService {
   async create(dto: CreateBillingInvoiceDto, createdById?: string): Promise<BillingInvoice> {
     const hospital = await this.mustHospital(dto.hospitalId);
     const state = await this.payments.getBillingState(hospital.id);
-    if (state.employeeCount <= 0 && dto.unitPrice == null) {
+    if (state.employeeCount <= 0 && dto.unitPrice == null && hospital.customMonthlyPrice == null) {
       throw new BadRequestException("Muassasada faol xodim yo'q — narxni qo'lda kiriting");
     }
     const startPeriod = dto.startPeriod ?? (dto.months > 1 ? state.annualStart : state.nextPeriod);
