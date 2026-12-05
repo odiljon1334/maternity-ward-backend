@@ -85,9 +85,9 @@ function escapeHtml(value: string): string {
 }
 
 const PLAN_LABELS: Record<string, string> = {
-  start: "Start (1–14 xodim, 599 000 so'm/oy)",
-  biznes: "Biznes (15–199 xodim, 15 000 so'm/xodim/oy)",
-  korporativ: "Korporativ (200–500 xodim, 12 000 so'm/xodim/oy)",
+  start: "Standart (1–50 xodim, 600 000 so'm/oy)",
+  biznes: 'Biznes (eski tarif)',
+  korporativ: "50+ xodim — kelishilgan narx",
 };
 
 /**
@@ -138,6 +138,7 @@ export class SupportBotService implements OnModuleInit {
         );
         return;
       }
+      if (await this.linkWebLead(ctx, chatId)) return;
       await ctx.reply(
         'Assalomu alaykum! 👋 StaffPlusPRO support botiga xush kelibsiz.\n\n' +
           'Savolingizni shu yerga yozing — ish vaqtida operatorimiz, ish ' +
@@ -419,9 +420,8 @@ export class SupportBotService implements OnModuleInit {
         await ctx.reply(
           'Qaysi tarifni tanlaysiz?',
           Markup.inlineKeyboard([
-            [Markup.button.callback('Start (1–14 xodim)', 'plan_start')],
-            [Markup.button.callback('Biznes (15–199 xodim)', 'plan_biznes')],
-            [Markup.button.callback('Korporativ (200–500)', 'plan_korporativ')],
+            [Markup.button.callback("1–50 xodim — 600 000 so'm/oy", 'plan_start')],
+            [Markup.button.callback('50+ xodim — kelishilgan narx', 'plan_korporativ')],
           ]),
         );
         break;
@@ -854,6 +854,35 @@ export class SupportBotService implements OnModuleInit {
       .get<string>('SUPPORT_STAFF_CHAT_ID')
       ?.trim();
     return Boolean(staffChatId && chatId === staffChatId);
+  }
+
+  /** Saytdagi arizadan kelgan `/start lead_<uuid>` — chatni arizaga bog'laydi */
+  private async linkWebLead(ctx: any, chatId: string): Promise<boolean> {
+    const payload = String(ctx.payload ?? ctx.startPayload ?? '').trim();
+    const m = /^lead_([0-9a-f-]{36})$/i.exec(payload);
+    if (!m) return false;
+    let lead: { institutionName: string } | null = null;
+    try {
+      lead = await this.trialLeadsService.linkTelegram(
+        m[1],
+        chatId,
+        ctx.from?.username?.trim() || null,
+      );
+    } catch (e) {
+      this.logger.error(`Web leadni Telegram'ga bog'lab bo'lmadi: ${e}`);
+    }
+    if (!lead) return false;
+    await ctx.reply(
+      `✅ Arizangiz qabul qilindi: <b>${escapeHtml(lead.institutionName)}</b>.\n\n` +
+        "Sinov shartnomasi va keyingi xabarlar shu chatga yuboriladi. " +
+        'Savolingiz bo\'lsa, shu yerga yozing.',
+      { parse_mode: 'HTML' },
+    );
+    await this.sendLeadNotification(
+      `🔗 Veb-ariza Telegram'ga bog'landi: <b>${escapeHtml(lead.institutionName)}</b> · chat <code>${escapeHtml(chatId)}</code>`,
+      null,
+    );
+    return true;
   }
 
   private async captureCustomerContact(ctx: any, firstMessage: string) {

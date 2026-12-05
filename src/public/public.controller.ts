@@ -91,9 +91,10 @@ export class PublicController {
       .filter(Boolean)
       .join('\n');
     let extraLine = extraLines;
+    let leadId: string | null = null;
 
     try {
-      const { duplicate } = await this.trialLeadsService.capture({
+      const { lead, duplicate } = await this.trialLeadsService.capture({
         source:
           dto.kind === 'demo' ? TrialLeadSource.WEB_DEMO : TrialLeadSource.WEB_FORM,
         institutionName: dto.hospitalName,
@@ -111,6 +112,7 @@ export class PublicController {
         utmCampaign: dto.utmCampaign,
         pageUrl: dto.pageUrl,
       });
+      leadId = lead.id;
       if (duplicate) {
         extraLine = `🔁 Takroriy so'rov — mavjud lead yangilandi\n${extraLines}`;
       }
@@ -146,6 +148,7 @@ export class PublicController {
       );
     }
 
-    return { ok: true };
+    // Mijoz botni shu kalit bilan ochsa, ariza uning Telegram chatiga bog'lanadi
+    return { ok: true, telegramStart: leadId ? `lead_${leadId}` : null };
   }
 }
