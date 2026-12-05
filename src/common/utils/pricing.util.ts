@@ -49,16 +49,17 @@ export const ANNUAL_MULTIPLIER = 10; // 12 oy narxi o'rniga 10 oy — 2 oy bepul
  *  yuqori chegarasidagi narx bilan bir xil. Mijozga ko'rsatilmaydi. */
 const NEGOTIATED_FALLBACK_PER_EMPLOYEE = 12_000;
 
-
 /**
  * Yangi narx (2026-12, Odiljon): 1–50 xodim — 600 000 so'm/oy FIKS;
  * 51+ — kelishiladi (muassasaga panelda `customMonthlyPrice` yoziladi).
  * Shu oydan OLDINGI oylar eski narx bilan baholanadi — o'tmishda to'liq
  * to'langan oylar yangi narx sabab "qarz"ga aylanib qolmasin.
  */
-export const PRICING_V2_FROM = /^\d{4}-\d{2}$/.test(process.env.PRICING_V2_FROM ?? '')
+export const PRICING_V2_FROM = /^\d{4}-\d{2}$/.test(
+  process.env.PRICING_V2_FROM ?? '',
+)
   ? (process.env.PRICING_V2_FROM as string)
-  : '2027-01';
+  : '2026-12';
 export const FLAT_MONTHLY_PRICE = 600_000;
 export const FLAT_MAX_STAFF = 50;
 
@@ -69,7 +70,12 @@ export interface PricingOptions {
   customMonthly?: number | null;
 }
 
-function flat(plan: PlanSlug, label: string, monthly: number, original: number | null): StaffPricing {
+function flat(
+  plan: PlanSlug,
+  label: string,
+  monthly: number,
+  original: number | null,
+): StaffPricing {
   return {
     plan,
     planLabel: label,
@@ -107,11 +113,12 @@ export function getStaffPricing(
   if (opts.customMonthly != null && Number.isFinite(custom) && custom > 0) {
     return flat('korporativ', 'Kelishilgan', Math.round(custom), null);
   }
-  if (n <= FLAT_MAX_STAFF) return flat('start', 'Standart', FLAT_MONTHLY_PRICE, null);
+  if (n <= FLAT_MAX_STAFF)
+    return flat('start', 'Standart', FLAT_MONTHLY_PRICE, null);
   return { ...NEGOTIATED };
 }
 
-/** 2027-01 gacha amalda bo'lgan narx (tarixiy oylarni baholash uchun) */
+/** PRICING_V2_FROM (2026-12) gacha amalda bo'lgan narx (tarixiy oylarni baholash uchun) */
 export function legacyPricing(n: number): StaffPricing {
   if (n <= 14) return flat('start', 'Start', 599_000, 699_000);
   const tier = (plan: PlanSlug, label: string, per: number): StaffPricing => ({

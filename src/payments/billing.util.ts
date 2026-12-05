@@ -24,6 +24,8 @@ import timezone from 'dayjs/plugin/timezone';
 import {
   getMonthlyExpectedAmount,
   getStaffPricing,
+  legacyPricing,
+  PRICING_V2_FROM,
 } from '../common/utils/pricing.util';
 
 dayjs.extend(utc);
@@ -157,9 +159,17 @@ export function buildCoverage(
         // To'lov oyidagi narx bilan; kelishilgan narx hali yozilmagan
         // bo'lsa — operator kiritgan to'lov oyni qoplaydi
         const opts = { period: start, customMonthly };
-        const snap = getStaffPricing(p.employeeCount, opts).negotiated
+        let snap = getStaffPricing(p.employeeCount, opts).negotiated
           ? 0
           : getMonthlyExpectedAmount(p.employeeCount, opts);
+        // Narx almashgan oy: shu oy uchun eski narxda to'langan bo'lsa ham
+        // to'liq hisoblanadi (o'tish oyida "qarz" va avto-blok chiqmasin)
+        if (start === PRICING_V2_FROM && customMonthly == null) {
+          const legacy =
+            legacyPricing(p.employeeCount).monthlyTotal ??
+            p.employeeCount * 12_000;
+          snap = Math.min(snap, legacy);
+        }
         c.snapshotExpected =
           c.snapshotExpected == null
             ? snap
