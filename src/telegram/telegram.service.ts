@@ -9,6 +9,7 @@ import * as https from 'https';
 import { formatMinutes } from '../common/utils/payment.util';
 import { NOT_BLOCKED_HOSPITAL_SUBSCRIPTION } from '../common/utils/hospital-access.util';
 import { getStaffPricing } from '../common/utils/pricing.util';
+import { toCustom } from '../payments/payments.service';
 import { SubscriptionBillingService } from '../payments/subscription-billing.service';
 import { coverageLabel } from '../payments/billing.util';
 import { DateUtil } from '../common/utils/date.util';
@@ -221,6 +222,8 @@ export class HospitalBlockedTelegramError extends Error {
 export class TelegramService implements OnModuleInit {
   private readonly logger = new Logger(TelegramService.name);
   private bot: Telegraf;
+  /** Blok filtrisiz asl callApi (faqat hisob-varaq kabi billing xabarlari uchun) */
+  private rawCallApi?: (method: string, payload: any, options?: any) => Promise<any>;
   private botUsername: string | null = null;
   /** Rahbar tugmalari (tasdiqlash/rad etish) — so'rov turi bo'yicha servislar ro'yxatdan o'tkazadi */
   private decisionHandlers = new Map<DecisionKind, DecisionHandler>();
@@ -318,6 +321,7 @@ export class TelegramService implements OnModuleInit {
       payload: any,
       options?: any,
     ) => Promise<any>;
+    this.rawCallApi = callApi;
     (telegram as any).callApi = async (
       method: string,
       payload: any,
@@ -594,8 +598,17 @@ export class TelegramService implements OnModuleInit {
 
       // Obuna holati — to'lovlar qoplamasi bo'yicha (qo'lda kiritilgan va
       // Telegram to'lovlari birga, yillik to'lov 12 oyni qoplaydi)
-      const pricing = getStaffPricing(empCount);
       const state = await this.billing.getState(linked.id);
+      const customMonthly = toCustom(linked.customMonthlyPrice);
+      // Invoys qaysi oydan boshlansa, o'sha oyning narxi (SubscriptionBillingService bilan bir xil)
+      const pricing = getStaffPricing(empCount, {
+        period: state.nextPeriod,
+        customMonthly,
+      });
+      const annualPricing = getStaffPricing(empCount, {
+        period: state.annualStart,
+        customMonthly,
+      });
       const fmtDate = (d: Date) =>
         d.toLocaleDateString('uz-UZ', { timeZone: 'Asia/Tashkent' });
       const subLine =
@@ -612,7 +625,7 @@ export class TelegramService implements OnModuleInit {
             `🏥 ${linked.name}\n` +
             `👥 Faol xodimlar: <b>${empCount} nafar</b>\n\n` +
             `${subLine}\n\n` +
-            `📌 <b>Tarif:</b> 500 nafardan ortiq xodim uchun narx individual ` +
+            `📌 <b>Tarif:</b> 50 nafardan ortiq xodim uchun narx individual ` +
             `kelishiladi. Iltimos, operator bilan bog'laning: +998 95 577 54 54`,
           {
             parse_mode: 'HTML',
@@ -625,13 +638,15 @@ export class TelegramService implements OnModuleInit {
       }
 
       const monthlyTotal = pricing.monthlyTotal!;
-      const annualTotal = pricing.annualTotal!;
+      const annualTotal = annualPricing.annualTotal ?? pricing.annualTotal!;
       const saving = monthlyTotal * 12 - annualTotal;
-      const breakdownLine = pricing.isFlat
-        ? `📅 Oylik: <b>${monthlyTotal.toLocaleString()} so'm</b> (FIKS narx)\n` +
-          `📆 Yillik: <b>${annualTotal.toLocaleString()} so'm</b>\n`
-        : `📅 Oylik: ${empCount} × ${pricing.perEmployeeMonthly!.toLocaleString()} = <b>${monthlyTotal.toLocaleString()} so'm</b>\n` +
-          `📆 Yillik: ${empCount} × ${pricing.perEmployeeAnnual!.toLocaleString()} = <b>${annualTotal.toLocaleString()} so'm</b>\n`;
+      const breakdownLine =
+        (pricing.isFlat
+          ? `📅 Oylik: <b>${monthlyTotal.toLocaleString()} so'm</b> (FIKS narx)\n`
+          : `📅 Oylik: ${empCount} × ${pricing.perEmployeeMonthly!.toLocaleString()} = <b>${monthlyTotal.toLocaleString()} so'm</b>\n`) +
+        (annualPricing.isFlat || annualPricing.perEmployeeAnnual == null
+          ? `📆 Yillik: <b>${annualTotal.toLocaleString()} so'm</b>\n`
+          : `📆 Yillik: ${empCount} × ${annualPricing.perEmployeeAnnual.toLocaleString()} = <b>${annualTotal.toLocaleString()} so'm</b>\n`);
 
       await ctx.reply(
         `💳 <b>Obuna boshqaruvi</b>\n\n` +
@@ -689,7 +704,7 @@ export class TelegramService implements OnModuleInit {
       if ('reason' in inv) {
         if (inv.reason === 'NEGOTIATED') {
           return ctx.reply(
-            '⚠️ 500 nafardan ortiq xodim uchun narx individual kelishiladi. ' +
+            '⚠️ 50 nafardan ortiq xodim uchun narx individual kelishiladi. ' +
               "Iltimos, operator bilan bog'laning: +998 95 577 54 54",
           );
         }
@@ -1815,6 +1830,42 @@ export class TelegramService implements OnModuleInit {
         this.logger.warn(`Broadcast failed to ${sub.chatId}`);
       }
     }
+  }
+
+  /**
+   * Hisob-varaq PDF'ini muassasa rahbarlariga (DIRECTOR/ADMIN obunalari) yuboradi.
+   * Blok filtrini chetlab o'tadi: to'lanmagani uchun bloklangan muassasa ham
+   * hisobni olishi kerak — aks holda to'lab blokdan chiqa olmaydi.
+   * Qaytaradi: nechta chatga yetib bordi.
+   */
+  async sendBillingDocument(
+    hospitalId: string,
+    pdf: Buffer,
+    filename: string,
+    captionHtml: string,
+  ): Promise<number> {
+    if (!this.bot) return 0;
+    const send = this.rawCallApi ?? this.bot.telegram.callApi.bind(this.bot.telegram);
+    const subs = await this.prisma.telegramSubscription.findMany({
+      where: { hospitalId, isActive: true, role: { in: ['DIRECTOR', 'ADMIN'] } },
+      select: { chatId: true },
+      distinct: ['chatId'],
+    });
+    let delivered = 0;
+    for (const { chatId } of subs) {
+      try {
+        await send('sendDocument', {
+          chat_id: chatId,
+          document: { source: pdf, filename },
+          caption: captionHtml,
+          parse_mode: 'HTML',
+        } as any);
+        delivered++;
+      } catch (e: any) {
+        this.logger.warn(`Hisob-varaq yuborilmadi chat=${chatId}: ${e?.message ?? e}`);
+      }
+    }
+    return delivered;
   }
 
   async sendToChat(chatId: string, message: string) {

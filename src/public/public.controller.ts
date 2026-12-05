@@ -15,6 +15,7 @@ const ORG_TYPE_LABELS: Record<string, string> = {
   office: 'Ofis/IT',
   retail: 'Savdo',
   edu: "Ta'lim",
+  other: 'Boshqa',
 };
 
 const PLAN_MAP: Record<string, 'start' | 'biznes' | 'korporativ'> = {
@@ -90,10 +91,12 @@ export class PublicController {
       .filter(Boolean)
       .join('\n');
     let extraLine = extraLines;
+    let leadId: string | null = null;
 
     try {
-      const { duplicate } = await this.trialLeadsService.capture({
-        source: TrialLeadSource.WEB_FORM,
+      const { lead, duplicate } = await this.trialLeadsService.capture({
+        source:
+          dto.kind === 'demo' ? TrialLeadSource.WEB_DEMO : TrialLeadSource.WEB_FORM,
         institutionName: dto.hospitalName,
         contactName: dto.directorName,
         phone: dto.phone,
@@ -102,11 +105,14 @@ export class PublicController {
         staffCount: dto.staffCount,
         plan: dto.plan,
         billingCycle: dto.billingCycle,
+        faceId: dto.faceId ?? null,
+        contactTime: dto.contactTime ?? null,
         utmSource: dto.utmSource,
         utmMedium: dto.utmMedium,
         utmCampaign: dto.utmCampaign,
         pageUrl: dto.pageUrl,
       });
+      leadId = lead.id;
       if (duplicate) {
         extraLine = `🔁 Takroriy so'rov — mavjud lead yangilandi\n${extraLines}`;
       }
@@ -126,10 +132,11 @@ export class PublicController {
           institutionName: dto.hospitalName,
           staffCount: dto.staffCount ?? null,
           plan: dto.plan ? (PLAN_MAP[dto.plan] ?? null) : null,
-          faceId: null,
-          contactTime: null,
+          faceId: dto.faceId ?? null,
+          contactTime: dto.contactTime ?? null,
         },
         extraLine,
+        dto.kind === 'demo' ? 'demo' : 'trial',
       );
     } catch (e) {
       this.logger.error(
@@ -141,6 +148,7 @@ export class PublicController {
       );
     }
 
-    return { ok: true };
+    // Mijoz botni shu kalit bilan ochsa, ariza uning Telegram chatiga bog'lanadi
+    return { ok: true, telegramStart: leadId ? `lead_${leadId}` : null };
   }
 }

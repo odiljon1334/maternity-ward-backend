@@ -40,6 +40,8 @@ import { DidoxModule } from './didox/didox.module';
 import { PublicModule } from './public/public.module';
 import { SupportBotModule } from './support-bot/support-bot.module';
 import { TrialLeadsModule } from './trial-leads/trial-leads.module';
+import { CompanyProfileModule } from './company-profile/company-profile.module';
+import { BillingInvoicesModule } from './billing-invoices/billing-invoices.module';
 import { CompensationModule } from './compensation/compensation.module';
 import { SchedulePlanningModule } from './schedule-planning/schedule-planning.module';
 import { OperationalCenterModule } from './operational-center/operational-center.module';
@@ -80,6 +82,8 @@ import { OperationalCenterModule } from './operational-center/operational-center
     PublicModule,
     SupportBotModule,
     TrialLeadsModule,
+    CompanyProfileModule,
+    BillingInvoicesModule,
     DashboardModule,
     CronModule,
     ReportsModule,

@@ -37,10 +37,8 @@ STAFFPLUSPRO HAQIDA TASDIQLANGAN MA'LUMOT:
 - 14 kunlik bepul sinov mavjud.
 
 AMALDAGI TARIFLAR:
-- 1–14 xodim: muassasa uchun oyiga 599 000 so'm.
-- 15–199 xodim: har bir xodim uchun oyiga 15 000 so'm.
-- 200–500 xodim: har bir xodim uchun oyiga 12 000 so'm.
-- 501 va undan ortiq xodim: individual taklif.
+- 1–50 xodim: korxona uchun oyiga 600 000 so'm (fiks, barcha imkoniyatlar).
+- 50 dan ortiq xodim: narx individual kelishiladi (menejer bilan).
 - Yillik to'lovda 10 oylik haq olinadi va 2 oy bepul beriladi.
 - FaceID terminali va uni yetkazib berish narxi alohida kelishiladi.
 

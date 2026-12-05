@@ -39,6 +39,7 @@ describe('PublicController.trialRequest', () => {
 
     await expect(controller.trialRequest(dto, req)).resolves.toEqual({
       ok: true,
+      telegramStart: 'lead_lead-1',
     });
 
     expect(trialLeads.capture).toHaveBeenCalledWith(
@@ -61,6 +62,7 @@ describe('PublicController.trialRequest', () => {
 
     await expect(controller.trialRequest(dto, req)).resolves.toEqual({
       ok: true,
+      telegramStart: null,
     });
     expect(supportBot.notifyLeadFromWebForm).toHaveBeenCalledTimes(1);
   });

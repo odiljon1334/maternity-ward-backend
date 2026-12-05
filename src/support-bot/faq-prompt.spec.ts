@@ -12,9 +12,9 @@ describe('support bot promptlari', () => {
   });
 
   it("tasdiqlangan tarif ma'lumotlarini promptda saqlaydi", () => {
-    expect(SUPPORT_BOT_SYSTEM_PROMPT).toContain("599 000 so'm");
-    expect(SUPPORT_BOT_SYSTEM_PROMPT).toContain("15 000 so'm");
-    expect(SUPPORT_BOT_SYSTEM_PROMPT).toContain("12 000 so'm");
+    expect(SUPPORT_BOT_SYSTEM_PROMPT).toContain("600 000 so'm");
+    expect(SUPPORT_BOT_SYSTEM_PROMPT).toContain('50 dan ortiq xodim');
+    expect(SUPPORT_BOT_SYSTEM_PROMPT).not.toContain("599 000 so'm");
     expect(SUPPORT_BOT_SYSTEM_PROMPT).toContain('2 oy bepul');
   });
 

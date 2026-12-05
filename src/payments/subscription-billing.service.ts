@@ -3,7 +3,7 @@ import { Prisma, PaymentType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { getStaffPricing, StaffPricing } from '../common/utils/pricing.util';
 import { clearHospitalBlockCache } from '../common/utils/payment.util';
-import { PaymentsService } from './payments.service';
+import { PaymentsService, toCustom } from './payments.service';
 import {
   addPeriods,
   coverageLabel,
@@ -111,17 +111,20 @@ export class SubscriptionBillingService {
   ): Promise<InvoiceResult> {
     const hospital = await this.prisma.hospital.findUnique({
       where: { id: hospitalId },
-      select: { id: true, isActive: true },
+      select: { id: true, isActive: true, customMonthlyPrice: true },
     });
     if (!hospital || !hospital.isActive)
       return { ok: false, reason: 'HOSPITAL_NOT_FOUND' };
 
     const state = await this.payments.getBillingState(hospitalId, now);
     if (state.employeeCount <= 0) return { ok: false, reason: 'NO_EMPLOYEES' };
-    const pricing = getStaffPricing(state.employeeCount);
+    const months = monthsForType(type);
+    const pricing = getStaffPricing(state.employeeCount, {
+      period: months > 1 ? state.annualStart : state.nextPeriod,
+      customMonthly: toCustom(hospital.customMonthlyPrice),
+    });
     if (pricing.negotiated) return { ok: false, reason: 'NEGOTIATED' };
 
-    const months = monthsForType(type);
     const amountSom =
       type === 'MONTHLY' ? pricing.monthlyTotal! : pricing.annualTotal!;
     const startPeriod = months > 1 ? state.annualStart : state.nextPeriod;

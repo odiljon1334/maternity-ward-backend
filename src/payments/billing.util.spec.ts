@@ -10,6 +10,10 @@ import {
   periodPaidAmount,
   periodStatus,
 } from './billing.util';
+import {
+  getMonthlyExpectedAmount,
+  PRICING_V2_FROM,
+} from '../common/utils/pricing.util';
 
 describe('billing.util — obuna qoplamasi', () => {
   it("addPeriods yil chegarasidan va orqaga to'g'ri o'tadi", () => {
@@ -142,5 +146,31 @@ describe('billing.util — obuna qoplamasi', () => {
   it('qoplama matni', () => {
     expect(coverageLabel('2026-09', 1)).toBe('Sentabr 2026');
     expect(coverageLabel('2026-09', 12)).toBe('Sentabr 2026 – Avgust 2027');
+  });
+});
+
+describe('narx almashgan oy (PRICING_V2_FROM)', () => {
+  it("o'tish oyida eski narxda qilingan to'lov qarz chiqarmaydi", () => {
+    const cov = buildCoverage([
+      {
+        period: PRICING_V2_FROM,
+        months: 1,
+        amount: 300_000,
+        employeeCount: 20,
+      },
+    ]);
+    const expected = getMonthlyExpectedAmount(20, { period: PRICING_V2_FROM });
+    expect(expected).toBe(600_000);
+    expect(isPeriodCovered(expected, cov.get(PRICING_V2_FROM))).toBe(true);
+  });
+
+  it('keyingi oyda esa yangi narx talab qilinadi', () => {
+    const [y, m] = PRICING_V2_FROM.split('-').map(Number);
+    const next =
+      m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+    const cov = buildCoverage([
+      { period: next, months: 1, amount: 300_000, employeeCount: 20 },
+    ]);
+    expect(isPeriodCovered(600_000, cov.get(next))).toBe(false);
   });
 });

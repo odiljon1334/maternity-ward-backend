@@ -45,6 +45,8 @@ describe('Xodim JSHSHIR (PINFL)', () => {
     const tx: any = {
       user: { findUnique: jest.fn(), create: jest.fn() },
       employee: {
+        // employeeNo bandligini tekshirish (generateEmployeeNo tranzaksiya ichida)
+        findUnique: jest.fn(async () => null),
         create: jest.fn(async ({ data }: any) => {
           created.push(data);
           return { id: 'new', ...data };

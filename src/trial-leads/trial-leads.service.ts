@@ -109,11 +109,9 @@ export class TrialLeadsService {
 
   /** Birinchi Telegram xabaridayoq LEAD yaratadi, takroriy xabarda dublikat qilmaydi. */
   async captureTelegramContact(input: CaptureTelegramContactInput) {
+    // Veb-ariza deep-link orqali bog'langan bo'lsa ham shu lead ishlatiladi (dublikat yo'q)
     const existing = await this.prisma.trialLead.findFirst({
-      where: {
-        source: TrialLeadSource.TELEGRAM_BOT,
-        telegramChatId: input.chatId,
-      },
+      where: { telegramChatId: input.chatId },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -141,6 +139,22 @@ export class TrialLeadsService {
       },
     });
     return { lead, created: true };
+  }
+
+  /**
+   * Veb-ariza egasi botni `/start lead_<id>` bilan ochganda chatni leadga
+   * bog'laydi. Boshqa chatga bog'langan leadni qayta bog'lamaydi.
+   */
+  async linkTelegram(leadId: string, chatId: string, username: string | null) {
+    const res = await this.prisma.trialLead.updateMany({
+      where: {
+        id: leadId,
+        OR: [{ telegramChatId: null }, { telegramChatId: chatId }],
+      },
+      data: { telegramChatId: chatId, telegramUsername: username },
+    });
+    if (!res.count) return null;
+    return this.prisma.trialLead.findUnique({ where: { id: leadId } });
   }
 
   /** Trial anketasi tugaganda dastlabki Telegram LEADni to'liq ma'lumot bilan boyitadi. */

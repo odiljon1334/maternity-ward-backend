@@ -10,7 +10,8 @@
  * to'lov/qarzdorlik hisobi — PRICE_PER_EMPLOYEE = 20_000, va Telegram bot
  * to'lov summasi — 12_000/xodim). Bu fayl endi hammasi uchun yagona manba.
  *
- * Bosqichlar:
+ * Amaldagi narx: pastdagi PRICING_V2_FROM izohiga qarang. Eski bosqichlar
+ * (tarixiy oylar uchun, legacyPricing):
  *  - 1–14 xodim:    "Start" — FIKS oylik to'lov 599 000 so'm (chegirma,
  *                   asl narx 699 000 so'm).
  *  - 15–199 xodim:  "Biznes" — 15 000 so'm / xodim / oy.
@@ -41,98 +42,116 @@ export interface StaffPricing {
   annualTotal: number | null;
 }
 
-const ANNUAL_MULTIPLIER = 10; // 12 oy narxi o'rniga 10 oy — 2 oy bepul
+export const ANNUAL_MULTIPLIER = 10; // 12 oy narxi o'rniga 10 oy — 2 oy bepul
 
 /** 501+ (kelishiladi) uchun ichki hisob-kitoblarda (masalan, qarzdorlik
  *  hisobida) ishlatiladigan zaxira stavka — Korporativ tarifining eng
  *  yuqori chegarasidagi narx bilan bir xil. Mijozga ko'rsatilmaydi. */
 const NEGOTIATED_FALLBACK_PER_EMPLOYEE = 12_000;
 
-export function getStaffPricing(staffCount: number): StaffPricing {
-  const n = Math.max(0, Math.floor(staffCount || 0));
+/**
+ * Yangi narx (2026-12, Odiljon): 1–50 xodim — 600 000 so'm/oy FIKS;
+ * 51+ — kelishiladi (muassasaga panelda `customMonthlyPrice` yoziladi).
+ * Shu oydan OLDINGI oylar eski narx bilan baholanadi — o'tmishda to'liq
+ * to'langan oylar yangi narx sabab "qarz"ga aylanib qolmasin.
+ */
+export const PRICING_V2_FROM = /^\d{4}-\d{2}$/.test(
+  process.env.PRICING_V2_FROM ?? '',
+)
+  ? (process.env.PRICING_V2_FROM as string)
+  : '2026-12';
+export const FLAT_MONTHLY_PRICE = 600_000;
+export const FLAT_MAX_STAFF = 50;
 
-  if (n <= 14) {
-    const flatMonthly = 599_000;
-    return {
-      plan: 'start',
-      planLabel: 'Start',
-      isFlat: true,
-      negotiated: false,
-      flatMonthly,
-      flatMonthlyOriginal: 699_000,
-      perEmployeeMonthly: null,
-      perEmployeeAnnual: null,
-      monthlyTotal: flatMonthly,
-      annualTotal: flatMonthly * ANNUAL_MULTIPLIER,
-    };
-  }
+export interface PricingOptions {
+  /** "YYYY-MM" — shu oy uchun amaldagi narx (berilmasa — yangi narx) */
+  period?: string | null;
+  /** Muassasa bilan kelishilgan oylik narx (so'm), bo'lsa ustun turadi */
+  customMonthly?: number | null;
+}
 
-  if (n <= 199) {
-    const perEmployeeMonthly = 15_000;
-    return {
-      plan: 'biznes',
-      planLabel: 'Biznes',
-      isFlat: false,
-      negotiated: false,
-      flatMonthly: null,
-      flatMonthlyOriginal: null,
-      perEmployeeMonthly,
-      perEmployeeAnnual: perEmployeeMonthly * ANNUAL_MULTIPLIER,
-      monthlyTotal: perEmployeeMonthly * n,
-      annualTotal: perEmployeeMonthly * ANNUAL_MULTIPLIER * n,
-    };
-  }
-
-  if (n <= 500) {
-    const perEmployeeMonthly = 12_000;
-    return {
-      plan: 'korporativ',
-      planLabel: 'Korporativ',
-      isFlat: false,
-      negotiated: false,
-      flatMonthly: null,
-      flatMonthlyOriginal: null,
-      perEmployeeMonthly,
-      perEmployeeAnnual: perEmployeeMonthly * ANNUAL_MULTIPLIER,
-      monthlyTotal: perEmployeeMonthly * n,
-      annualTotal: perEmployeeMonthly * ANNUAL_MULTIPLIER * n,
-    };
-  }
-
-  // 501+ — kelishiladi
+function flat(
+  plan: PlanSlug,
+  label: string,
+  monthly: number,
+  original: number | null,
+): StaffPricing {
   return {
-    plan: 'korporativ',
-    planLabel: 'Korporativ',
-    isFlat: false,
-    negotiated: true,
-    flatMonthly: null,
-    flatMonthlyOriginal: null,
+    plan,
+    planLabel: label,
+    isFlat: true,
+    negotiated: false,
+    flatMonthly: monthly,
+    flatMonthlyOriginal: original,
     perEmployeeMonthly: null,
     perEmployeeAnnual: null,
-    monthlyTotal: null,
-    annualTotal: null,
+    monthlyTotal: monthly,
+    annualTotal: monthly * ANNUAL_MULTIPLIER,
   };
+}
+
+const NEGOTIATED: StaffPricing = {
+  plan: 'korporativ',
+  planLabel: 'Korporativ',
+  isFlat: false,
+  negotiated: true,
+  flatMonthly: null,
+  flatMonthlyOriginal: null,
+  perEmployeeMonthly: null,
+  perEmployeeAnnual: null,
+  monthlyTotal: null,
+  annualTotal: null,
+};
+
+export function getStaffPricing(
+  staffCount: number,
+  opts: PricingOptions = {},
+): StaffPricing {
+  const n = Math.max(0, Math.floor(staffCount || 0));
+  if (opts.period && opts.period < PRICING_V2_FROM) return legacyPricing(n);
+  const custom = Number(opts.customMonthly);
+  if (opts.customMonthly != null && Number.isFinite(custom) && custom > 0) {
+    return flat('korporativ', 'Kelishilgan', Math.round(custom), null);
+  }
+  if (n <= FLAT_MAX_STAFF)
+    return flat('start', 'Standart', FLAT_MONTHLY_PRICE, null);
+  return { ...NEGOTIATED };
+}
+
+/** PRICING_V2_FROM (2026-12) gacha amalda bo'lgan narx (tarixiy oylarni baholash uchun) */
+export function legacyPricing(n: number): StaffPricing {
+  if (n <= 14) return flat('start', 'Start', 599_000, 699_000);
+  const tier = (plan: PlanSlug, label: string, per: number): StaffPricing => ({
+    plan,
+    planLabel: label,
+    isFlat: false,
+    negotiated: false,
+    flatMonthly: null,
+    flatMonthlyOriginal: null,
+    perEmployeeMonthly: per,
+    perEmployeeAnnual: per * ANNUAL_MULTIPLIER,
+    monthlyTotal: per * n,
+    annualTotal: per * ANNUAL_MULTIPLIER * n,
+  });
+  if (n <= 199) return tier('biznes', 'Biznes', 15_000);
+  if (n <= 500) return tier('korporativ', 'Korporativ', 12_000);
+  return { ...NEGOTIATED };
 }
 
 /**
  * Ichki hisob-kitoblar (to'lov/qarzdorlik nazorati) uchun — HAR DOIM
- * raqam qaytaradi, hatto "kelishiladi" (501+) holatida ham (zaxira stavka
- * bilan taxminiy summa hisoblanadi, chunki qarzdorlik moduli arifmetika
- * uchun aniq raqam talab qiladi).
+ * raqam qaytaradi. Kelishilgan narx hali yozilmagan 51+ muassasa uchun
+ * zaxira stavka bilan taxminiy summa (operator narxni panelda kiritadi).
  */
-export function getMonthlyExpectedAmount(staffCount: number): number {
+export function getMonthlyExpectedAmount(
+  staffCount: number,
+  opts: PricingOptions = {},
+): number {
   const n = Math.max(0, Math.floor(staffCount || 0));
-
-  // 0 faol xodim — hali hech kim ro'yxatga olinmagan (odatda yangi
-  // ulangan, sozlanayotgan kasalxona). Bunday holatda qarzdorlik
-  // hisoblanmaydi (mavjud xatti-harakat — eski PRICE_PER_EMPLOYEE * 0 = 0
-  // bilan bir xil natija saqlanadi).
+  // 0 faol xodim — sozlanayotgan muassasa, qarzdorlik hisoblanmaydi
   if (n === 0) return 0;
-
-  const pricing = getStaffPricing(n);
+  const pricing = getStaffPricing(n, opts);
   if (pricing.monthlyTotal !== null) return pricing.monthlyTotal;
-
-  // negotiated (501+) — zaxira stavka bilan taxminiy hisob
   return n * NEGOTIATED_FALLBACK_PER_EMPLOYEE;
 }
 
