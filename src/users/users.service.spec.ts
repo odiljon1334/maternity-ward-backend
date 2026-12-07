@@ -140,6 +140,7 @@ describe('UsersService', () => {
 
       expect(result.meta.total).toBe(1);
       expect(result.data[0].id).toBe('u1');
+      expect(typeof result.data[0].effectivePermissionCount).toBe('number');
     });
 
     it('hospitalId null bo‘lsa (SUPER_ADMIN), barcha foydalanuvchilarni qaytaradi', async () => {

@@ -7,7 +7,7 @@ import { Resend } from 'resend';
  *
  * .env kerakli o'zgaruvchilar:
  *   RESEND_API_KEY   — resend.com dashboard'idan olinadi
- *   MAIL_FROM        — masalan: "MaternityCare <no-reply@clinicuk24.com>"
+ *   MAIL_FROM        — masalan: "StaffPlusPRO <no-reply@clinicuk24.com>"
  *                       (clinicuk24.com Resend'da domen sifatida tasdiqlangandan keyin ishlaydi;
  *                       tasdiqlanmaguncha test uchun "onboarding@resend.dev" ishlatiladi)
  *
@@ -25,7 +25,7 @@ export class MailService {
     const apiKey = this.config.get<string>('RESEND_API_KEY');
     this.from =
       this.config.get<string>('MAIL_FROM') ||
-      'MaternityCare <onboarding@resend.dev>';
+      'StaffPlusPRO <onboarding@resend.dev>';
 
     if (!apiKey) {
       this.logger.warn(
@@ -42,7 +42,7 @@ export class MailService {
     const greeting = fullName ? `Hurmatli ${fullName},` : 'Assalomu alaykum,';
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;">
-        <h2 style="color:#111827;">MaternityCare — Email tasdiqlash</h2>
+        <h2 style="color:#111827;">StaffPlusPRO — Email tasdiqlash</h2>
         <p>${greeting}</p>
         <p>Email manzilingizni tasdiqlash uchun quyidagi kodni kiriting:</p>
         <div style="font-size:32px;font-weight:700;letter-spacing:8px;background:#f3f4f6;padding:16px 24px;border-radius:8px;text-align:center;color:#111827;">
@@ -52,7 +52,7 @@ export class MailService {
           Kod 10 daqiqa amal qiladi. Agar bu so'rovni siz yubormagan bo'lsangiz, xabarni e'tiborsiz qoldiring.
         </p>
       </div>`;
-    return this.send(to, 'MaternityCare — Email tasdiqlash kodi', html);
+    return this.send(to, 'StaffPlusPRO — Email tasdiqlash kodi', html);
   }
 
   /** Parolni tiklash havolasi — link bosilgach yangi parol qo'yiladi */
@@ -64,7 +64,7 @@ export class MailService {
     const greeting = fullName ? `Hurmatli ${fullName},` : 'Assalomu alaykum,';
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;">
-        <h2 style="color:#111827;">MaternityCare — Parolni tiklash</h2>
+        <h2 style="color:#111827;">StaffPlusPRO — Parolni tiklash</h2>
         <p>${greeting}</p>
         <p>Parolingizni tiklash uchun quyidagi tugmani bosing:</p>
         <p style="text-align:center;margin:24px 0;">
@@ -77,7 +77,7 @@ export class MailService {
         </p>
         <p style="color:#9ca3af;font-size:12px;word-break:break-all;">${resetUrl}</p>
       </div>`;
-    return this.send(to, 'MaternityCare — Parolni tiklash', html);
+    return this.send(to, 'StaffPlusPRO — Parolni tiklash', html);
   }
 
   private async send(

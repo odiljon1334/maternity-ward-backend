@@ -451,7 +451,7 @@ export class TelegramService implements OnModuleInit {
 
       await ctx.reply(
         `👋 Assalomu alaykum, <b>${firstName}</b>!\n\n` +
-          `MaternityCare — shifoxona davomat monitoring tizimi.` +
+          `StaffPlusPRO — muassasa davomat monitoring tizimi.` +
           hospitalLine +
           `\n\nQuyidagi tugmalardan foydalaning:`,
         { parse_mode: 'HTML', ...mainKeyboard(!!linked) },

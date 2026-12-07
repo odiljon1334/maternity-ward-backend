@@ -273,7 +273,7 @@ export class NotificationsService {
       try {
         await this.telegram.sendToChat(
           sub.chatId,
-          `📢 <b>MaternityCare xabarnomasi</b>\n\n${message}`,
+          `📢 <b>StaffPlusPRO xabarnomasi</b>\n\n${message}`,
         );
         sentCount++;
       } catch {
@@ -290,6 +290,10 @@ export class NotificationsService {
       hospitalId: null,
     });
 
-    return { sentCount };
+    return {
+      sentCount,
+      failed: uniqueChats.length - sentCount,
+      total: uniqueChats.length,
+    };
   }
 }

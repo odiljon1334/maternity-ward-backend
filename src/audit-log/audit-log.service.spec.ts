@@ -9,6 +9,8 @@ describe('AuditLogService filters', () => {
         count: jest.fn().mockReturnValue('count'),
       },
       $transaction: jest.fn().mockResolvedValue([[], 0]),
+      user: { findMany: jest.fn().mockResolvedValue([]) },
+      hospital: { findMany: jest.fn().mockResolvedValue([]) },
     };
     return { prisma, service: new AuditLogService(prisma as any) };
   };
@@ -77,5 +79,34 @@ describe('AuditLogService filters', () => {
     await expect(service.clearOldLogs(0, 'admin')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('yozuvlarga foydalanuvchi va muassasa nomlari qo‘shiladi', async () => {
+    const { prisma, service } = setup();
+    prisma.$transaction.mockResolvedValue([
+      [
+        { id: 'a1', userId: 'u1', hospitalId: 'h1' },
+        { id: 'a2', userId: null, hospitalId: null },
+      ],
+      2,
+    ]);
+    prisma.user.findMany.mockResolvedValue([
+      {
+        id: 'u1',
+        username: 'dir',
+        role: 'DIRECTOR',
+        fullName: null,
+        employee: { fullName: 'Aziz Karimov' },
+      },
+    ]);
+    prisma.hospital.findMany.mockResolvedValue([
+      { id: 'h1', name: '1-son', code: 'TUG-01' },
+    ]);
+    const res = await service.findAll({});
+    expect(res.records[0]).toMatchObject({
+      user: { id: 'u1', username: 'dir', fullName: 'Aziz Karimov' },
+      hospital: { code: 'TUG-01' },
+    });
+    expect(res.records[1]).toMatchObject({ user: null, hospital: null });
   });
 });

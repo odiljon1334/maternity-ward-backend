@@ -478,7 +478,7 @@ export class SchedulePlanningService {
   async exportPlanExcel(hospitalId: string, planId: string): Promise<Buffer> {
     const plan: any = await this.getPlanDetails(hospitalId, planId);
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'MaternityCare';
+    workbook.creator = 'StaffPlusPRO';
     workbook.created = new Date();
     const worksheet = workbook.addWorksheet('Ish jadvali', {
       pageSetup: {

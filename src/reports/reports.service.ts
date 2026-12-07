@@ -1007,7 +1007,7 @@ export class ReportsService {
       : [];
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'StaffPulse (MaternityCare)';
+    workbook.creator = 'StaffPlusPRO';
     workbook.created = new Date();
 
     const sheet = workbook.addWorksheet(

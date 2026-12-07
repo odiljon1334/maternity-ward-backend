@@ -69,14 +69,24 @@ export class UsersService {
               position: { select: { name: true } },
             },
           },
+          permissionOverrides: { select: { permission: true, granted: true } },
         },
         orderBy: [{ username: 'asc' }],
       }),
       this.prisma.user.count({ where }),
     ]);
 
+    // Ruxsatlar sahifasi har foydalanuvchi uchun alohida so'rov yubormasligi uchun
+    // samarali ruxsatlar soni shu yerda hisoblanadi (platforma rollari — null).
+    const withCounts = data.map(({ permissionOverrides, ...u }) => ({
+      ...u,
+      effectivePermissionCount: PLATFORM_ROLES.includes(u.role)
+        ? null
+        : computeEffectivePermissions(u.role, permissionOverrides ?? []).length,
+    }));
+
     return {
-      data,
+      data: withCounts,
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     };
   }

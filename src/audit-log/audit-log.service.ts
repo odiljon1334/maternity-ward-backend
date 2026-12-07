@@ -103,8 +103,53 @@ export class AuditLogService {
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
 
+    // Kim va qaysi muassasa — nomlari bilan (AuditLog'da relation yo'q, bitta
+    // qo'shimcha so'rov bilan to'ldiriladi; frontend endi butun ro'yxatni tortmaydi)
+    const userIds = [
+      ...new Set(records.map((r) => r.userId).filter((x): x is string => !!x)),
+    ];
+    const hospitalIds = [
+      ...new Set(
+        records.map((r) => r.hospitalId).filter((x): x is string => !!x),
+      ),
+    ];
+    const [users, hospitals] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: {
+          id: true,
+          username: true,
+          role: true,
+          fullName: true,
+          employee: { select: { fullName: true } },
+        },
+      }),
+      this.prisma.hospital.findMany({
+        where: { id: { in: hospitalIds } },
+        select: { id: true, name: true, code: true },
+      }),
+    ]);
+    const uMap = new Map(
+      users.map(({ employee, fullName, ...u }) => [
+        u.id,
+        { ...u, fullName: fullName ?? employee?.fullName ?? null },
+      ]),
+    );
+    const hMap = new Map(hospitals.map((h) => [h.id, h]));
+    const enriched = records.map((r) => ({
+      ...r,
+      user: r.userId ? (uMap.get(r.userId) ?? null) : null,
+      hospital: r.hospitalId ? (hMap.get(r.hospitalId) ?? null) : null,
+    }));
+
     // "data" deb nomlamaslik — response interceptor uni unwrap qilib yuboradi
-    return { records, total, page, limit, pages: Math.ceil(total / limit) };
+    return {
+      records: enriched,
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    };
   }
 
   /** N kundan eski loglarni o'chirish — faqat SUPER_ADMIN chaqiradi */

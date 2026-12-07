@@ -453,7 +453,7 @@ describe('AuthService — Email tasdiqlash va parolni tiklash (1.1-band)', () =>
   });
 });
 
-describe("AuthService — Mening hisobim (ism, telefon, navbar rasmi)", () => {
+describe('AuthService — Mening hisobim (ism, telefon, navbar rasmi)', () => {
   let service: AuthService;
   let prisma: ReturnType<typeof makeFakePrisma>;
 
@@ -493,7 +493,7 @@ describe("AuthService — Mening hisobim (ism, telefon, navbar rasmi)", () => {
     expect(prisma.__state.users[0].phone).toBe('+998901112233');
   });
 
-  it("rasmni olib tashlash turniket rasmiga tegmaydi", async () => {
+  it('rasmni olib tashlash turniket rasmiga tegmaydi', async () => {
     await service.removeAvatar('u1');
     const u = prisma.__state.users[0];
     expect(u.avatarUrl).toBeNull();
