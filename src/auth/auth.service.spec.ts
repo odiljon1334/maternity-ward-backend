@@ -452,3 +452,51 @@ describe('AuthService — Email tasdiqlash va parolni tiklash (1.1-band)', () =>
     );
   });
 });
+
+describe("AuthService — Mening hisobim (ism, telefon, navbar rasmi)", () => {
+  let service: AuthService;
+  let prisma: ReturnType<typeof makeFakePrisma>;
+
+  beforeEach(async () => {
+    prisma = makeFakePrisma();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AuthService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: JwtService, useValue: { sign: () => 'fake-jwt' } },
+        { provide: AuditLogService, useValue: { log: jest.fn() } },
+        { provide: MailService, useValue: {} },
+        { provide: TelegramService, useValue: {} },
+        { provide: ConfigService, useValue: { get: () => undefined } },
+      ],
+    }).compile();
+    service = module.get<AuthService>(AuthService);
+    prisma.__state.users.push({
+      id: 'u1',
+      username: 'director1',
+      fullName: null,
+      phone: '+998901112233',
+      avatarUrl: '/uploads/avatar-old.jpg',
+      employee: { photoUrl: '/uploads/turniket.jpg' },
+    });
+  });
+
+  it("ism saqlanadi, bo'sh telefon null bo'ladi", async () => {
+    await service.updateProfile('u1', { fullName: 'Aziz Karimov', phone: '' });
+    const u = prisma.__state.users[0];
+    expect(u.fullName).toBe('Aziz Karimov');
+    expect(u.phone).toBeNull();
+  });
+
+  it("berilmagan maydon o'zgarmaydi", async () => {
+    await service.updateProfile('u1', { fullName: 'Aziz' });
+    expect(prisma.__state.users[0].phone).toBe('+998901112233');
+  });
+
+  it("rasmni olib tashlash turniket rasmiga tegmaydi", async () => {
+    await service.removeAvatar('u1');
+    const u = prisma.__state.users[0];
+    expect(u.avatarUrl).toBeNull();
+    expect(u.employee.photoUrl).toBe('/uploads/turniket.jpg');
+  });
+});

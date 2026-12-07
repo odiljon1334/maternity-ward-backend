@@ -339,6 +339,12 @@ model User {
   email           String?   @unique
   emailVerifiedAt DateTime?
 
+  // "Mening hisobim" (2026-12-08): hisob egasi o'zi tahrirlaydi. Navbar rasmi
+  // turniket/yuz tanish rasmidan (Employee.photoUrl) alohida — u o'zgarmaydi.
+  fullName  String?
+  phone     String?
+  avatarUrl String?
+
   // Platforma rollari (SUPER_ADMIN/MINISTRY/ASSISTANT_ADMIN) uchun null;
   // tenant rollari (ADMIN/DIRECTOR/DEPARTMENT_HEAD/EMPLOYEE) uchun majburiy
   hospitalId String?

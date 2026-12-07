@@ -1,6 +1,8 @@
 import {
+  BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Post,
@@ -8,8 +10,13 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { imageUpload } from '../common/utils/upload.util';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { Request } from 'express';
 import { Response } from 'express';
 import { ThrottlerGuard } from '@nestjs/throttler';
@@ -199,6 +206,35 @@ export class AuthController {
   @Get('profile')
   getProfile(@CurrentUser('sub') userId: string) {
     return this.authService.getProfile(userId);
+  }
+
+  /** O'z hisobi: ism va telefon (xodim kartasi o'zgarmaydi) */
+  @UseGuards(JwtAuthGuard)
+  @Put('profile')
+  updateProfile(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    return this.authService.updateProfile(userId, dto);
+  }
+
+  /** Navbar rasmi — turniket (Employee.photoUrl) rasmidan alohida */
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @AuthenticatedUserThrottle(20)
+  @Post('avatar')
+  @UseInterceptors(FileInterceptor('avatar', imageUpload(5)))
+  uploadAvatar(
+    @CurrentUser('sub') userId: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    if (!file) throw new BadRequestException('Rasm fayli yuklanmadi');
+    return this.authService.uploadAvatar(userId, file.buffer);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('avatar')
+  removeAvatar(@CurrentUser('sub') userId: string) {
+    return this.authService.removeAvatar(userId);
   }
 
   @UseGuards(JwtAuthGuard)

@@ -199,6 +199,20 @@ export class HospitalsService {
     });
   }
 
+  async removeLogo(hospitalId: string) {
+    const hospital = await this.findOne(hospitalId);
+    const updated = await this.prisma.hospital.update({
+      where: { id: hospitalId },
+      data: { logoUrl: null },
+      select: { id: true, name: true, logoUrl: true },
+    });
+    if (hospital.logoUrl) {
+      const oldFile = path.join(UPLOAD_DIR, path.basename(hospital.logoUrl));
+      if (fs.existsSync(oldFile)) fs.unlinkSync(oldFile);
+    }
+    return updated;
+  }
+
   /**
    * Tenant self-service: DIRECTOR/ADMIN o'z shifoxonasi nomini o'zgartiradi.
    * `hospitalId` HAR DOIM JWT'dan (controller'da tekshirilgan).

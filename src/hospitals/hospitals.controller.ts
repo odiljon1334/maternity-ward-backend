@@ -308,6 +308,41 @@ export class HospitalsController {
     return this.svc.updateOwnLogo(hospitalId, file.buffer);
   }
 
+  @Delete('me/logo')
+  @Roles(DIR, ADMIN)
+  removeOwnLogo(@CurrentUser('hospitalId') hospitalId: string) {
+    if (!hospitalId) {
+      throw new ForbiddenException('Shifoxona aniqlanmadi');
+    }
+    return this.svc.removeLogo(hospitalId);
+  }
+
+  /** SUPER/ASSISTANT admin tanlangan muassasa logotipini boshqaradi */
+  @Post(':id/logo')
+  @Roles(SUPER, ASST)
+  @UseInterceptors(FileInterceptor('logo', imageUpload(3)))
+  async updateLogo(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: HospitalActor,
+  ) {
+    await this.assertCanManageHospital(id, user);
+    if (!file) {
+      throw new BadRequestException('Logotip fayli yuklanmadi');
+    }
+    return this.svc.updateOwnLogo(id, file.buffer);
+  }
+
+  @Delete(':id/logo')
+  @Roles(SUPER, ASST)
+  async removeLogo(
+    @Param('id') id: string,
+    @CurrentUser() user: HospitalActor,
+  ) {
+    await this.assertCanManageHospital(id, user);
+    return this.svc.removeLogo(id);
+  }
+
   // ─────────────────────────────────────────────────────────
   // Asosiy bino (geofence) — SUPER/ASSISTANT admin tanlangan muassasa uchun.
   // `me/gps`dan KEYIN e'lon qilinadi: aks holda GET /hospitals/me/gps

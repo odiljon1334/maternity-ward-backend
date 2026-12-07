@@ -20,6 +20,11 @@ import { VerifyEmailOtpDto } from './dto/verify-email-otp.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyResetOtpDto } from './dto/verify-reset-otp.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { processAndSavePhoto } from '../common/utils/image.util';
+import { UPLOAD_DIR } from '../common/constants';
+import * as path from 'path';
+import * as fs from 'fs';
 import { UserRole } from '@prisma/client';
 import {
   hospitalBlockedException,
@@ -449,6 +454,9 @@ export class AuthService {
         lang: true,
         email: true,
         emailVerifiedAt: true,
+        fullName: true,
+        phone: true,
+        avatarUrl: true,
         employee: {
           include: { department: true, position: true },
         },
@@ -460,6 +468,62 @@ export class AuthService {
         },
       },
     });
+  }
+
+  // ─────────────────────────────────────────────────────────
+  // "Mening hisobim" — ism, telefon, navbar rasmi (faqat o'z hisobi)
+  // ─────────────────────────────────────────────────────────
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(dto.fullName !== undefined ? { fullName: dto.fullName } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone || null } : {}),
+      },
+      select: { id: true, fullName: true, phone: true, avatarUrl: true },
+    });
+  }
+
+  /** Navbar rasmi. Employee.photoUrl (turniket) o'zgarmaydi. */
+  async uploadAvatar(userId: string, buffer: Buffer) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { avatarUrl: true },
+    });
+    if (!user) throw new NotFoundException('Foydalanuvchi topilmadi');
+    const { filename } = await processAndSavePhoto(
+      buffer,
+      UPLOAD_DIR,
+      `avatar-${Date.now()}-${Math.round(Math.random() * 1e9)}`,
+    );
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { avatarUrl: `/uploads/${filename}` },
+      select: { id: true, avatarUrl: true },
+    });
+    this.removeUpload(user.avatarUrl);
+    return updated;
+  }
+
+  async removeAvatar(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { avatarUrl: true },
+    });
+    if (!user) throw new NotFoundException('Foydalanuvchi topilmadi');
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { avatarUrl: null },
+    });
+    this.removeUpload(user.avatarUrl);
+    return { avatarUrl: null };
+  }
+
+  private removeUpload(url?: string | null) {
+    if (!url?.startsWith('/uploads/')) return;
+    const file = path.join(UPLOAD_DIR, path.basename(url));
+    fs.promises.unlink(file).catch(() => undefined);
   }
 
   // ─────────────────────────────────────────────────────────
