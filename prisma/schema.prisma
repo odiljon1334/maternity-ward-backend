@@ -1690,11 +1690,11 @@ model HikPersonDelivery {
   lastError         String?
   deliveredPhotoUrl String?
   confirmedAt       DateTime?
-  availableAt       DateTime  @default(now())
+  availableAt       DateTime  @default(dbgenerated("(now() AT TIME ZONE 'UTC'::text)"))
   leaseOwner        String?
   leaseUntil        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @default(now()) @updatedAt
+  createdAt         DateTime  @default(dbgenerated("(now() AT TIME ZONE 'UTC'::text)"))
+  updatedAt         DateTime  @default(dbgenerated("(now() AT TIME ZONE 'UTC'::text)")) @updatedAt
 
   @@unique([terminalId, employeeNo])
   @@index([hospitalId, employeeId])
