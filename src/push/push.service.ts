@@ -157,7 +157,7 @@ export class PushService {
           title: translateText(payload.title, locale),
           body: translateText(payload.body, locale),
           icon: payload.icon ?? '/icons/icon-192x192.png',
-          badge: payload.badge ?? '/icons/icon-192x192.png',
+          badge: payload.badge ?? '/icons/badge-96x96.png',
           url: payload.url ?? '/dashboard',
           tag: payload.tag,
           data: payload.data,
