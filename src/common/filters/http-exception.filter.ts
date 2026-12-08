@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import * as Sentry from '@sentry/nestjs';
+import { apiLocaleOf, translateError } from '../i18n/translate-error';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -60,11 +61,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
             }),
           }
         : {};
+    // Mijoz tanlagan til (web/mobil `x-locale` yuboradi)
+    const locale = apiLocaleOf(request.headers?.['x-locale']);
+    const raw =
+      typeof message === 'object' ? (message as any).message : message;
+    const tr = (m: unknown) =>
+      typeof m === 'string' ? translateError(m, locale) : m;
     response.status(status).json({
       success: false,
       statusCode: status,
       ...extra,
-      message: typeof message === 'object' ? (message as any).message : message,
+      message: Array.isArray(raw) ? raw.map(tr) : tr(raw),
       timestamp: new Date().toISOString(),
       path: request.url,
     });
