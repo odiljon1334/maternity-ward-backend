@@ -5,6 +5,10 @@
  * (qo'shilmasa — o'zbekcha ko'rinadi, ishlash buzilmaydi).
  */
 export const ERRORS_RU: Record<string, string> = {
+  // konstantalar orqali ishlatiladiganlar (skaner ko'rmaydi)
+  "Login yoki parol noto'g'ri": 'Неверный логин или пароль',
+  "Joylashuv aniqligi yetarli emas (±75m dan yaxshi bo'lishi kerak). Ochiq joyga chiqib qayta urinib ko'ring yoki nuqtani xaritadan tanlang.":
+    'Недостаточная точность местоположения (должна быть лучше ±75 м). Выйдите на открытое место и повторите попытку или выберите точку на карте.',
   'Ichki server xatosi': 'Внутренняя ошибка сервера',
   'Kirish vaqti saqlangan chiqishdan keyin. Davomatni haqiqiy dalillar bilan tekshiring':
     'Время входа позже сохранённого времени ухода. Проверьте посещаемость по реальным данным',
@@ -545,6 +549,10 @@ export const ERRORS_RU: Record<string, string> = {
 
 /** `{0}` — o'zgaruvchan qism (ism, son, sana...) */
 export const ERROR_TEMPLATES_RU: [string, string][] = [
+  [
+    "Muassasa bloklangan, tizimga kirish yopilgan. Telegram: @{0} yoki tel: {1} orqali bog'laning.",
+    'Учреждение заблокировано, вход в систему закрыт. Свяжитесь через Telegram: @{0} или по телефону: {1}.',
+  ],
   [
     "Joylashuv aniqligi past (±{0} m). Ochiqroq joyga chiqib, bir necha soniya kuting va qayta urinib ko'ring.",
     'Низкая точность местоположения (±{0} м). Выйдите на более открытое место, подождите несколько секунд и повторите попытку.',

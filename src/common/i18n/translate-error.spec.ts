@@ -52,3 +52,19 @@ describe('translateText — bildirishnomalar', () => {
     ).toBe('У 3 сотрудников нет графика на декабрь.\nОтделы: Jarrohlik — 3.');
   });
 });
+
+describe('translateText — konstantalar', () => {
+  it('login va bloklangan muassasa', () => {
+    expect(translateError("Login yoki parol noto'g'ri", 'ru')).toBe(
+      'Неверный логин или пароль',
+    );
+    expect(
+      translateError(
+        "Muassasa bloklangan, tizimga kirish yopilgan. Telegram: @staffpluse_support yoki tel: +998 95 577 54 54 orqali bog'laning.",
+        'ru',
+      ),
+    ).toBe(
+      'Учреждение заблокировано, вход в систему закрыт. Свяжитесь через Telegram: @staffpluse_support или по телефону: +998 95 577 54 54.',
+    );
+  });
+});
