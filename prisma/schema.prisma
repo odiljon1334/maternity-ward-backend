@@ -1177,6 +1177,15 @@ model TelegramSubscription {
   @@index([employeeId])
 }
 
+/// Telegram chat sozlamalari (bot tili). Obunadan mustaqil: ulanmagan chat ham
+/// tilni tanlay oladi, bitta chat bir nechta obunaga ega bo'lishi mumkin.
+model TelegramChat {
+  chatId    String   @id
+  locale    String   @default("uz") // uz | uz-Cyrl | ru
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 // ─────────────────────────────────────────────
 // AUDIT LOGS
 // ─────────────────────────────────────────────

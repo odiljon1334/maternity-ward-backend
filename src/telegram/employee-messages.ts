@@ -1,3 +1,4 @@
+import { bt } from './i18n';
 /**
  * Xodimga shaxsiy Telegram xabarlari (eslatma, kelish/ketish).
  *
@@ -20,7 +21,7 @@ export function durationUz(totalMin: number): string {
   const h = Math.floor(m / 60);
   const r = m % 60;
   if (!h) return `${r} daq`;
-  return r ? `${h} soat ${r} daq` : `${h} soat`;
+  return r ? bt("e.1", { h, r }) : `${h} soat`;
 }
 
 function pick<T>(variants: T[], seed: number): T {
@@ -34,10 +35,10 @@ export function daySeed(d = new Date()): number {
 
 function greetingFor(hhmm: string): string {
   const h = Number(hhmm.split(':')[0]);
-  if (h >= 5 && h < 11) return 'Xayrli tong';
-  if (h >= 11 && h < 17) return 'Xayrli kun';
-  if (h >= 17 && h < 22) return 'Xayrli kech';
-  return 'Xayrli tun';
+  if (h >= 5 && h < 11) return bt("e.2");
+  if (h >= 11 && h < 17) return bt("e.3");
+  if (h >= 17 && h < 22) return bt("e.4");
+  return bt("e.5");
 }
 
 export type ReminderInput = {
@@ -53,14 +54,14 @@ export function checkinReminderText(i: ReminderInput): string {
   const shift = i.shiftName ? ` (${esc(i.shiftName)})` : '';
   const left =
     i.minutesLeft > 1
-      ? `\n⏳ Boshlanishiga ${i.minutesLeft} daqiqa qoldi.`
+      ? bt("e.6", { minutesLeft: i.minutesLeft })
       : '';
   const seed = i.seed ?? daySeed();
   return pick(
     [
-      `🌅 ${greetingFor(i.start)}, ${name}!\n\n📅 Bugungi ish boshlanishi: <b>${i.start}</b>${shift}${left}\n\nCheck-in qilishni unutmang 🙂`,
-      `☀️ ${name}, ish kuningiz <b>${i.start}</b> da boshlanadi${shift}.${left}\n\nIsh joyiga yetib kelgach, StaffPlusPRO ilovasida yoki terminalda check-in qiling ✅`,
-      `⏰ Eslatma: bugungi smena — <b>${i.start}</b>${shift}.${left}\n\n${greetingFor(i.start)}, ${name}! Check-in qilishni unutmang.`,
+      bt("e.7", { v1: greetingFor(i.start), name, start: i.start, shift, left }),
+      bt("e.8", { name, start: i.start, shift, left }),
+      bt("e.9", { start: i.start, shift, left, v1: greetingFor(i.start), name }),
     ],
     seed,
   );
@@ -82,21 +83,21 @@ export function checkedInText(i: CheckInInput): string {
   const seed = i.seed ?? daySeed();
   if (i.lateMinutes && i.lateMinutes > 0) {
     return (
-      `⏰ Kelishingiz qayd etildi — <b>${i.time}</b>${place}\n` +
-      `Kechikish: ${i.lateMinutes} daqiqa.\n\n` +
+      bt("e.10", { time: i.time, place }) +
+      bt("e.11", { lateMinutes: i.lateMinutes }) +
       (i.night
-        ? `Tungi smenangiz tinch o'tsin${hi} 🌙`
-        : `Kuningiz xayrli o'tsin${hi}!`)
+        ? bt("e.12", { hi })
+        : bt("e.13", { hi }))
     );
   }
   if (i.night) {
-    return `✅ Kelishingiz qayd etildi — <b>${i.time}</b>${place}\n\nTungi smenangiz tinch va xotirjam o'tsin${hi} 🌙`;
+    return bt("e.14", { time: i.time, place, hi });
   }
   return pick(
     [
-      `✅ Kelishingiz qayd etildi — <b>${i.time}</b>${place}\n\nKuningiz xayrli o'tsin${hi}! ☀️`,
-      `✅ <b>${i.time}</b> — xush kelibsiz${hi}!${place}\n\nSamarali va omadli kun tilaymiz 💪`,
-      `✅ Check-in: <b>${i.time}</b>${place}\n\nO'z vaqtida keldingiz — rahmat! Kuningiz yaxshi o'tsin 🌿`,
+      bt("e.15", { time: i.time, place, hi }),
+      bt("e.16", { time: i.time, hi, place }),
+      bt("e.17", { time: i.time, place }),
     ],
     seed,
   );
@@ -118,20 +119,20 @@ export function checkedOutText(i: CheckOutInput): string {
     i.workedMin && i.workedMin > 0 ? durationUz(i.workedMin) : null;
   const extra =
     (i.earlyLeaveMin && i.earlyLeaveMin > 0
-      ? `\n⚠️ Smena tugashidan ${i.earlyLeaveMin} daqiqa oldin ketdingiz.`
+      ? bt("e.18", { earlyLeaveMin: i.earlyLeaveMin })
       : '') +
     (i.overtimeMin && i.overtimeMin > 0
-      ? `\n➕ Qo'shimcha ish: ${durationUz(i.overtimeMin)}`
+      ? bt("e.19", { v1: durationUz(i.overtimeMin) })
       : '');
   const seed = i.seed ?? daySeed();
   const workedLine = worked
-    ? `\n⏱ Bugun ishlagan vaqtingiz: <b>${worked}</b>`
+    ? bt("e.20", { worked })
     : '';
   return pick(
     [
-      `👋 Ketishingiz qayd etildi — <b>${i.time}</b>${workedLine}${extra}\n\nRahmat${hi}! Yaxshi dam oling 🌙`,
-      `🏁 Ish kuni yakunlandi — <b>${i.time}</b>${workedLine}${extra}\n\nMehnatingiz uchun rahmat${hi}! Uyingizga eson-omon yetib boring 🏡`,
-      `✅ Check-out: <b>${i.time}</b>${workedLine}${extra}\n\nBugun ham yaxshi ishladingiz${hi}. Hordiq chiqaring ☕`,
+      bt("e.21", { time: i.time, workedLine, extra, hi }),
+      bt("e.22", { time: i.time, workedLine, extra, hi }),
+      bt("e.23", { time: i.time, workedLine, extra, hi }),
     ],
     seed,
   );
@@ -143,8 +144,8 @@ export function checkoutDueText(i: {
 }): string {
   const name = esc(firstNameOf(i.fullName) || '');
   return (
-    `⏰ ${name ? `${name}, i` : 'I'}sh vaqtingiz <b>${i.end}</b> da tugadi.\n\n` +
-    'Ketishni belgilashni unutmang — ilovada «Ketishni tasdiqlash» yoki terminal orqali.'
+    (name ? bt('e.x.endedNamed', { name, end: i.end }) : bt('e.x.ended', { end: i.end })) +
+    bt("e.24")
   );
 }
 
@@ -154,10 +155,11 @@ export function linkedText(
   const name = esc(firstNameOf(links[0]?.fullName) || links[0]?.fullName || '');
   const places = links.map((l) => `🏥 ${esc(l.hospitalName)}`).join('\n');
   return (
-    `✅ Ulandingiz${name ? `, ${name}` : ''}!\n${places}\n\n` +
-    'Endi shu yerga keladi:\n' +
-    '• ish boshlanishidan 30 daqiqa oldin eslatma\n' +
-    '• kelish va ketish qayd etilgani haqida xabar\n' +
-    "• so'rovlaringiz (ta'til va boshqalar) natijasi"
+    (name ? bt('e.x.linkedNamed', { name }) : bt('e.x.linked')) +
+    `${places}\n\n` +
+    bt("e.25") +
+    bt("e.26") +
+    bt("e.27") +
+    bt("e.28")
   );
 }
