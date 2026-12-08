@@ -32,6 +32,12 @@ export function currentPeriod(): string {
   return periodOf(new Date());
 }
 
+/** Prisma Decimal | null → so'm (yo'q yoki 0 bo'lsa null) */
+export function toCustom(v: Prisma.Decimal | number | null | undefined): number | null {
+  const n = Number(v);
+  return v != null && Number.isFinite(n) && n > 0 ? n : null;
+}
+
 /** Yillik to'lov oldingi 11 oyni ham qoplashi mumkin — so'rov oynasi shuncha kengaytiriladi */
 const COVERAGE_LOOKBACK_MONTHS = 11;
 
@@ -90,6 +96,13 @@ export class PaymentsService {
         invoiceId: true,
       },
     });
+    const customs = await db.hospital.findMany({
+      where: { id: { in: hospitalIds }, customMonthlyPrice: { not: null } },
+      select: { id: true, customMonthlyPrice: true },
+    });
+    const customById = new Map(
+      customs.map((h) => [h.id, Number(h.customMonthlyPrice)]),
+    );
     const byHospital = new Map<string, typeof payments>();
     for (const p of payments) {
       const list = byHospital.get(p.hospitalId) ?? [];
@@ -97,7 +110,10 @@ export class PaymentsService {
       byHospital.set(p.hospitalId, list);
     }
     for (const id of hospitalIds) {
-      result.set(id, buildCoverage(byHospital.get(id) ?? []));
+      result.set(
+        id,
+        buildCoverage(byHospital.get(id) ?? [], customById.get(id) ?? null),
+      );
     }
     return result;
   }
@@ -125,11 +141,14 @@ export class PaymentsService {
       db.employee.count({ where: { hospitalId, firedAt: null } }),
       db.hospital.findUnique({
         where: { id: hospitalId },
-        select: { createdAt: true },
+        select: { createdAt: true, customMonthlyPrice: true },
       }),
     ]);
-    const expectedMonthly = getMonthlyExpectedAmount(employeeCount);
     const current = periodOf(now);
+    const customMonthly = toCustom(hospital?.customMonthlyPrice);
+    const expectedFor = (period: string) =>
+      getMonthlyExpectedAmount(employeeCount, { period, customMonthly });
+    const expectedMonthly = expectedFor(current);
     // Oldindan to'langan kelgusi oylarni ham ko'rish uchun oyna keng olinadi
     const coverage =
       (await this.loadCoverage([hospitalId], addPeriods(current, -24), db)).get(
@@ -139,11 +158,12 @@ export class PaymentsService {
     // boshlanish oyi uchun esa faqat haqiqiy to'lovlar qoplama bo'ladi
     const covered = (p: string) => {
       const c = coverage.get(p);
-      if (expectedMonthly <= 0)
+      const expected = expectedFor(p);
+      if (expected <= 0)
         return !!c && (c.prepaid || c.settled || c.paidAmount > 0);
-      return isPeriodCovered(expectedMonthly, c);
+      return isPeriodCovered(expected, c);
     };
-    const last = lastPaidPeriod(coverage, expectedMonthly);
+    const last = lastPaidPeriod(coverage, expectedFor);
     const firstBillable = hospital?.createdAt
       ? firstBillablePeriod(hospital.createdAt)
       : null;
@@ -153,7 +173,7 @@ export class PaymentsService {
       .filter(
         (p) =>
           (!firstBillable || p >= firstBillable) &&
-          periodStatus(p, expectedMonthly, coverage.get(p), now) === 'OVERDUE',
+          periodStatus(p, expectedFor(p), coverage.get(p), now) === 'OVERDUE',
       );
     const coveredPeriods: string[] = [];
     for (let i = -24; i <= 36; i++) {
@@ -185,6 +205,7 @@ export class PaymentsService {
         id: true,
         name: true,
         code: true,
+        customMonthlyPrice: true,
         _count: { select: { employees: { where: { firedAt: null } } } },
         payments: {
           orderBy: { createdAt: 'desc' },
@@ -213,7 +234,10 @@ export class PaymentsService {
 
     return hospitals.map((h) => {
       const employeeCount = h._count.employees;
-      const expectedAmount = getMonthlyExpectedAmount(employeeCount);
+      const expectedAmount = getMonthlyExpectedAmount(employeeCount, {
+        period,
+        customMonthly: toCustom(h.customMonthlyPrice),
+      });
       const cov = coverage.get(h.id)?.get(period);
       const paidAmount = periodPaidAmount(expectedAmount, cov);
       const status = periodStatus(period, expectedAmount, cov);
@@ -317,6 +341,7 @@ export class PaymentsService {
         id: true,
         name: true,
         code: true,
+        customMonthlyPrice: true,
         _count: { select: { employees: { where: { firedAt: null } } } },
       },
       orderBy: { name: 'asc' },
@@ -335,13 +360,15 @@ export class PaymentsService {
     );
 
     const report = hospitals.map((h) => {
-      const expectedAmountPerMonth = getMonthlyExpectedAmount(
-        h._count.employees,
-      );
+      const customMonthly = toCustom(h.customMonthlyPrice);
+      const expectedFor = (period: string) =>
+        getMonthlyExpectedAmount(h._count.employees, { period, customMonthly });
+      const expectedAmountPerMonth = expectedFor(currentPeriod());
 
       const hCoverage = coverage.get(h.id);
       const monthly = periods.map((period) => {
         const cov = hCoverage?.get(period);
+        const expectedAmountPerMonth = expectedFor(period);
         const paidAmount = periodPaidAmount(expectedAmountPerMonth, cov);
         const status = periodStatus(period, expectedAmountPerMonth, cov);
         return {

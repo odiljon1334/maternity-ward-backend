@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -9,7 +10,8 @@ import {
   MinLength,
 } from 'class-validator';
 
-const ORG_TYPES = ['clinic', 'factory', 'office', 'retail', 'edu'] as const;
+const ORG_TYPES = ['clinic', 'factory', 'office', 'retail', 'edu', 'other'] as const;
+const KINDS = ['trial', 'demo'] as const;
 const PLANS = ['start', 'biznes', 'korporativ'] as const;
 const BILLING_CYCLES = ['monthly', 'annual'] as const;
 
@@ -71,6 +73,21 @@ export class TrialRequestDto {
   @IsString()
   @MaxLength(300)
   pageUrl?: string;
+
+  /** trial — 14 kunlik sinov, demo — mutaxassis ko'rsatib beradi */
+  @IsOptional()
+  @IsIn(KINDS)
+  kind?: (typeof KINDS)[number];
+
+  /** Face ID terminal kerakmi (null — "bilmayman") */
+  @IsOptional()
+  @IsBoolean()
+  faceId?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  contactTime?: string;
 
   /** Honeypot: odam ko'rmaydigan maydon — to'ldirilgan bo'lsa bu bot */
   @IsOptional()

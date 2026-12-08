@@ -210,9 +210,9 @@ describe('PaymentsService', () => {
       const [overview] = await service.getOverview();
 
       expect(overview.employeeCount).toBe(3);
-      expect(overview.expectedAmount).toBe(getMonthlyExpectedAmount(3));
+      expect(overview.expectedAmount).toBe(getMonthlyExpectedAmount(3, { period: currentPeriod() }));
       expect(overview.paidAmount).toBe(0);
-      expect(overview.remainingAmount).toBe(getMonthlyExpectedAmount(3));
+      expect(overview.remainingAmount).toBe(getMonthlyExpectedAmount(3, { period: currentPeriod() }));
       expect(overview.status).toBe('PENDING');
     });
 
@@ -228,7 +228,7 @@ describe('PaymentsService', () => {
       const [overview] = await service.getOverview();
 
       expect(overview.employeeCount).toBe(1);
-      expect(overview.expectedAmount).toBe(getMonthlyExpectedAmount(1));
+      expect(overview.expectedAmount).toBe(getMonthlyExpectedAmount(1, { period: currentPeriod() }));
     });
 
     it("to'liq to'langan bo'lsa status PAID bo'ladi va remainingAmount 0'da to'xtaydi", async () => {
@@ -242,14 +242,14 @@ describe('PaymentsService', () => {
       prisma.__state.payments.push({
         id: 'pay-existing',
         hospitalId: 'h1',
-        amount: getMonthlyExpectedAmount(2), // to'liq (Start tarifi bo'yicha kutilgan summa)
+        amount: getMonthlyExpectedAmount(2, { period: currentPeriod() }), // to'liq (Start tarifi bo'yicha kutilgan summa)
         period: currentPeriod(),
         createdAt: Date.now(),
       });
 
       const [overview] = await service.getOverview();
 
-      expect(overview.paidAmount).toBe(getMonthlyExpectedAmount(2));
+      expect(overview.paidAmount).toBe(getMonthlyExpectedAmount(2, { period: currentPeriod() }));
       expect(overview.status).toBe('PAID');
       expect(overview.remainingAmount).toBe(0);
     });
@@ -297,7 +297,9 @@ describe('PaymentsService', () => {
       // Uzluksiz to'lanmagan oylar: joriy oy ham hisobga kiradi
       expect(report.consecutiveUnpaidMonths).toBe(3);
       // Jami qarz — faqat MUDDATI O'TGAN (OVERDUE) 2 oy bo'yicha, joriy oy kirmaydi
-      expect(report.totalDebt).toBe(2 * getMonthlyExpectedAmount(1));
+      expect(report.totalDebt).toBe(
+        report.monthly[0].expectedAmount + report.monthly[1].expectedAmount,
+      );
     });
 
     it("o'tgan oylarni to'lagan, joriy oyni hali to'lamagan shifoxona uchun uzluksiz seriya faqat joriy oy bilan chegaralanadi", async () => {
@@ -313,14 +315,14 @@ describe('PaymentsService', () => {
           id: 'p1',
           hospitalId: 'h1',
           period: periodsAgo(2),
-          amount: getMonthlyExpectedAmount(1),
+          amount: getMonthlyExpectedAmount(1, { period: currentPeriod() }),
           createdAt: 1,
         },
         {
           id: 'p2',
           hospitalId: 'h1',
           period: periodsAgo(1),
-          amount: getMonthlyExpectedAmount(1),
+          amount: getMonthlyExpectedAmount(1, { period: currentPeriod() }),
           createdAt: 2,
         },
       );
@@ -344,7 +346,7 @@ describe('PaymentsService', () => {
           id: `pay-${i}`,
           hospitalId: 'h1',
           period: periodsAgo(i),
-          amount: getMonthlyExpectedAmount(1),
+          amount: getMonthlyExpectedAmount(1, { period: currentPeriod() }),
           createdAt: i,
         });
       }
@@ -378,7 +380,7 @@ describe('PaymentsService', () => {
           id: `clean-${i}`,
           hospitalId: 'h-clean',
           period: periodsAgo(i),
-          amount: getMonthlyExpectedAmount(1),
+          amount: getMonthlyExpectedAmount(1, { period: currentPeriod() }),
           createdAt: i,
         });
       }
@@ -464,7 +466,7 @@ describe('PaymentsService', () => {
         id: 'p1',
         hospitalId: 'h-paid',
         period: currentPeriod(),
-        amount: getMonthlyExpectedAmount(1),
+        amount: getMonthlyExpectedAmount(1, { period: currentPeriod() }),
         createdAt: 1,
       });
 
@@ -544,7 +546,7 @@ describe('PaymentsService', () => {
         id: 'p1',
         hospitalId: 'h1',
         period: periodsAgo(3),
-        amount: getMonthlyExpectedAmount(1),
+        amount: getMonthlyExpectedAmount(1, { period: currentPeriod() }),
         createdAt: 1,
       });
 
@@ -569,7 +571,7 @@ describe('PaymentsService', () => {
         id: 'p1',
         hospitalId: 'h1',
         period: periodsAgo(1),
-        amount: getMonthlyExpectedAmount(1),
+        amount: getMonthlyExpectedAmount(1, { period: currentPeriod() }),
         createdAt: 1,
       });
 

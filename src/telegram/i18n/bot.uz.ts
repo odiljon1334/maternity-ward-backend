@@ -33,7 +33,7 @@ export const botUz = {
   'b.34': '🗓 Keyingi to‘lov: <b>{v1}</b> dan boshlab',
   'b.35': '💳 <b>Obuna boshqaruvi</b>\n\n',
   'b.36': '👥 Faol xodimlar: <b>{empCount} nafar</b>\n\n',
-  'b.37': '📌 <b>Tarif:</b> 500 nafardan ortiq xodim uchun narx individual ',
+  'b.37': '📌 <b>Tarif:</b> 50 nafardan ortiq xodim uchun narx individual ',
   'b.38': 'kelishiladi. Iltimos, operator bilan bog‘laning: +998 95 577 54 54',
   'b.39': '⬅️ Orqaga',
   'b.40': '📅 Oylik: <b>{v1} so‘m</b> (FIKS narx)\n',
@@ -44,7 +44,7 @@ export const botUz = {
   'b.45': '📅 Oylik — {v1} so‘m',
   'b.46': '📆 Yillik — {v1} so‘m',
   'b.47': '⚠️ To‘lov tizimi sozlanmagan. Admin bilan bog‘laning.',
-  'b.48': '⚠️ 500 nafardan ortiq xodim uchun narx individual kelishiladi. ',
+  'b.48': '⚠️ 50 nafardan ortiq xodim uchun narx individual kelishiladi. ',
   'b.49': 'Iltimos, operator bilan bog‘laning: +998 95 577 54 54',
   'b.50':
     '⚠️ Hozircha to‘lov yaratib bo‘lmadi. Operator bilan bog‘laning: +998 95 577 54 54',
