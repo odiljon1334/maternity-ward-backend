@@ -10,7 +10,7 @@ import { formatMinutes } from '../common/utils/payment.util';
 import { NOT_BLOCKED_HOSPITAL_SUBSCRIPTION } from '../common/utils/hospital-access.util';
 import { getStaffPricing } from '../common/utils/pricing.util';
 import { SubscriptionBillingService } from '../payments/subscription-billing.service';
-import { coverageLabel } from '../payments/billing.util';
+import { addPeriods } from '../payments/billing.util';
 import { DateUtil } from '../common/utils/date.util';
 import { unexcusedLate } from '../attendance-notices/notice-excuse.util';
 import {
@@ -28,6 +28,7 @@ import {
 } from './employee-messages';
 import {
   bt,
+  intlOf,
   hasBotKey,
   renderMsg,
   type BotMsg,
@@ -142,24 +143,23 @@ function todayDateStr() {
 }
 
 /** Keyboard: ulashilmagan → faqat "Tizimga ulanish", ulashilgan → barcha tugmalar */
-function mainKeyboard(linked: boolean) {
-  if (!linked) {
-    return Markup.inlineKeyboard([
-      [Markup.button.callback(bt('b.1'), 'cmd_link')],
-    ]);
-  }
-  return Markup.inlineKeyboard([
-    [
-      Markup.button.callback(bt('b.2'), 'cmd_today'),
-      Markup.button.callback(bt('b.3'), 'cmd_absent'),
-    ],
-    [
-      Markup.button.callback(bt('b.4'), 'cmd_week'),
-      Markup.button.callback(bt('b.5'), 'cmd_month'),
-    ],
-    [Markup.button.callback(bt('b.6'), 'cmd_subscription')],
-    [Markup.button.callback(bt('b.7'), 'cmd_settings')],
-  ]);
+/** "2026-09" → joriy tilda "Sentabr 2026" / "Сентябрь 2026" (oy nomlari cr.24…cr.35) */
+function periodText(period: string): string {
+  const [y, m] = period.split('-').map(Number);
+  return `${bt(`cr.${23 + m}` as BotKey)} ${y}`;
+}
+
+/** Qoplama oralig'i: "Sentabr 2026" yoki "Sentabr 2026 – Avgust 2027" */
+function coverageText(start: string, months: number): string {
+  return months <= 1
+    ? periodText(start)
+    : `${periodText(start)} – ${periodText(addPeriods(start, months - 1))}`;
+}
+
+/** Tarif nomi joriy tilda (noma'lum bo'lsa — o'zi) */
+function planText(label: string): string {
+  const k = `plan.${label}`;
+  return hasBotKey(k) ? bt(k) : label;
 }
 
 /** Oddiy xodim (shaxsiy ulanish) menyusi */
@@ -667,18 +667,18 @@ export class TelegramService implements OnModuleInit {
       const pricing = getStaffPricing(empCount);
       const state = await this.billing.getState(linked.id);
       const fmtDate = (d: Date) =>
-        d.toLocaleDateString('uz-UZ', { timeZone: 'Asia/Tashkent' });
+        d.toLocaleDateString(intlOf(), { timeZone: 'Asia/Tashkent' });
       const subLine =
         state.paidThrough && state.paidThrough.getTime() >= Date.now()
           ? bt('b.31', { v1: fmtDate(state.paidThrough) })
           : state.overduePeriods.length
             ? bt('b.32', {
                 v1: state.overduePeriods
-                  .map((p) => coverageLabel(p, 1))
+                  .map((p) => coverageText(p, 1))
                   .join(', '),
               })
             : bt('b.33');
-      const nextLine = bt('b.34', { v1: coverageLabel(state.nextPeriod, 1) });
+      const nextLine = bt('b.34', { v1: coverageText(state.nextPeriod, 1) });
 
       if (pricing.negotiated) {
         await ctx.reply(
@@ -720,7 +720,7 @@ export class TelegramService implements OnModuleInit {
           `🏥 ${linked.name}\n` +
           bt('b.36', { empCount }) +
           `${subLine}\n${nextLine}\n\n` +
-          bt('b.44', { planLabel: pricing.planLabel }) +
+          bt('b.44', { planLabel: planText(pricing.planLabel) }) +
           breakdownLine +
           bt('n.save', { sum: saving.toLocaleString() }),
         {
@@ -779,10 +779,11 @@ export class TelegramService implements OnModuleInit {
       const perUnitLabel = isMonthly
         ? pricing.perEmployeeMonthly
         : pricing.perEmployeeAnnual;
+      const coverage = coverageText(inv.startPeriod, inv.months);
       const descriptionLine =
-        `${hospital.name} — ${inv.coverage}\n` +
+        `${hospital.name} — ${coverage}\n` +
         (pricing.isFlat
-          ? bt('b.53', { planLabel: pricing.planLabel })
+          ? bt('b.53', { planLabel: planText(pricing.planLabel) })
           : bt('b.54', {
               employeeCount: inv.employeeCount,
               v1: perUnitLabel!.toLocaleString(),
@@ -800,7 +801,7 @@ export class TelegramService implements OnModuleInit {
           currency: 'UZS',
           prices: [
             {
-              label: inv.coverage,
+              label: coverage,
               // Telegram eng kichik birlikda kutadi: UZS exp=2 → so'm × 100
               amount: inv.amountMinor,
             },
@@ -859,8 +860,17 @@ export class TelegramService implements OnModuleInit {
           currency: q.currency,
           totalAmount: q.total_amount,
         });
-        if ('message' in res)
-          await ctx.answerPreCheckoutQuery(false, res.message);
+        if ('reason' in res)
+          await ctx.answerPreCheckoutQuery(
+            false,
+            res.reason === 'PAID' && res.startPeriod
+              ? bt('p.paid', {
+                  v1: coverageText(res.startPeriod, res.months ?? 1),
+                })
+              : res.reason === 'INACTIVE'
+                ? bt('p.inactive')
+                : bt('p.stale'),
+          );
         else await ctx.answerPreCheckoutQuery(true);
       } catch (e) {
         this.logger.error(
@@ -909,7 +919,7 @@ export class TelegramService implements OnModuleInit {
 
       const validLine = result.validUntil
         ? bt('b.58', {
-            v1: result.validUntil.toLocaleDateString('uz-UZ', {
+            v1: result.validUntil.toLocaleDateString(intlOf(), {
               timeZone: 'Asia/Tashkent',
             }),
           })
@@ -917,19 +927,21 @@ export class TelegramService implements OnModuleInit {
       await ctx.reply(
         bt('b.59', {
           v1:
-            result.status === 'DUPLICATE'
-              ? 'avval qabul qilingan'
-              : 'muvaffaqiyatli',
+            result.status === 'DUPLICATE' ? bt('p.duplicate') : bt('p.success'),
         }) +
           `🏥 ${result.hospitalName}\n` +
           bt('b.60', { v1: result.amountSom.toLocaleString() }) +
-          bt('b.61', { coverage: result.coverage }) +
+          bt('b.61', {
+            coverage: result.period
+              ? coverageText(result.period, result.months)
+              : result.coverage,
+          }) +
           (result.employeeCount != null
             ? bt('b.62', { employeeCount: result.employeeCount })
             : '') +
           validLine +
           bt('b.63'),
-        { parse_mode: 'HTML', ...mainKeyboard(true) },
+        { parse_mode: 'HTML', ...managerMenu() },
       );
     });
 
@@ -965,9 +977,7 @@ export class TelegramService implements OnModuleInit {
 
     bot.action('cmd_back', async (ctx) => {
       await ctx.answerCbQuery();
-      const chatId = this.chatIdFromCtx(ctx);
-      const linked = await this.getLinkedHospital(chatId);
-      await ctx.reply(bt('b.69'), { ...mainKeyboard(!!linked) });
+      await this.sendHome(ctx);
     });
 
     // ── "Kechikaman" xabari: rahbar tugmasi ───────────────────────────────

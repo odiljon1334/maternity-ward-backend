@@ -56,7 +56,16 @@ export interface PreCheckoutInput {
   totalAmount: number;
 }
 
-export type PreCheckoutResult = { ok: true } | { ok: false; message: string };
+/** `reason` — bot matnni chat tilida yasashi uchun; `message` — o'zbekcha (log/eski mijozlar) */
+export type PreCheckoutResult =
+  | { ok: true }
+  | {
+      ok: false;
+      message: string;
+      reason: 'STALE' | 'INACTIVE' | 'PAID';
+      startPeriod?: string;
+      months?: number;
+    };
 
 export interface SuccessfulPaymentInput {
   payload: string;
@@ -75,6 +84,8 @@ export type SuccessfulPaymentResult =
       amountSom: number;
       months: number;
       coverage: string;
+      /** qoplama boshlanadigan oy ("2026-09") — bot oy nomini chat tilida yozadi */
+      period: string | null;
       validUntil: Date | null;
       employeeCount: number | null;
     }
@@ -177,6 +188,7 @@ export class SubscriptionBillingService {
   ): Promise<PreCheckoutResult> {
     const stale = {
       ok: false as const,
+      reason: 'STALE' as const,
       message:
         "Bu to'lov oynasi eskirgan. Botda «Obuna» bo'limidan to'lovni qaytadan so'rang.",
     };
@@ -191,6 +203,7 @@ export class SubscriptionBillingService {
     if (!invoice.hospital?.isActive) {
       return {
         ok: false,
+        reason: 'INACTIVE',
         message: "Muassasa faol emas. Operator bilan bog'laning.",
       };
     }
@@ -213,6 +226,9 @@ export class SubscriptionBillingService {
       });
       return {
         ok: false,
+        reason: 'PAID',
+        startPeriod: invoice.startPeriod,
+        months: invoice.months,
         message: `${coverageLabel(invoice.startPeriod, invoice.months)} allaqachon to'langan. Botdan yangilangan hisobni so'rang.`,
       };
     }
@@ -239,6 +255,7 @@ export class SubscriptionBillingService {
         coverage: existing.period
           ? coverageLabel(existing.period, existing.months)
           : '',
+        period: existing.period ?? null,
         validUntil: existing.validUntil,
         employeeCount: existing.employeeCount,
       };
@@ -379,6 +396,7 @@ export class SubscriptionBillingService {
         amountSom,
         months,
         coverage: coverageLabel(startPeriod, months),
+        period: startPeriod,
         validUntil: payment.validUntil,
         employeeCount,
       };

@@ -312,8 +312,8 @@ export const botUz = {
   'cr.29': 'Iyun',
   'cr.30': 'Iyul',
   'cr.31': 'Avgust',
-  'cr.32': 'Sentyabr',
-  'cr.33': 'Oktyabr',
+  'cr.32': 'Sentabr',
+  'cr.33': 'Oktabr',
   'cr.34': 'Noyabr',
   'cr.35': 'Dekabr',
   'cr.36': '📋 <b>{name}</b>\n{v1} {year} uchun maosh hisoblari mavjud emas',
@@ -366,4 +366,15 @@ export const botUz = {
   'os.took': '🙋 <b>{name}</b> bo‘sh smenani oldi:\n{what}',
   'os.instead': '\n👤 {name} o‘rniga',
   'os.hint': '\n\nTasdiqlansa smena xodimning grafigiga yoziladi.',
+  'p.success': 'muvaffaqiyatli',
+  'p.duplicate': 'avval qabul qilingan',
+  'p.stale':
+    'Bu to‘lov oynasi eskirgan. Botda «💳 Obuna» bo‘limidan to‘lovni qaytadan so‘rang.',
+  'p.inactive':
+    'Muassasa faol emas. Operator bilan bog‘laning: +998 95 577 54 54',
+  'p.paid':
+    '{v1} allaqachon to‘langan. «💳 Obuna» bo‘limidan yangilangan hisobni so‘rang.',
+  'plan.Start': 'Start',
+  'plan.Biznes': 'Biznes',
+  'plan.Korporativ': 'Korporativ',
 } as const;

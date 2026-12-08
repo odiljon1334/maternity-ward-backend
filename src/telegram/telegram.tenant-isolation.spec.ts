@@ -223,6 +223,8 @@ describe("TelegramService — obuna to'lovi qaysi muassasaga", () => {
       payload: 'inv:inv-1',
       amountSom: 599000,
       amountMinor: 59900000,
+      months: 1,
+      startPeriod: '2026-09',
       coverage: 'Sentabr 2026',
       employeeCount: 2,
       pricing: {
