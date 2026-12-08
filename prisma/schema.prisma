@@ -431,6 +431,7 @@ model PushSubscription {
   p256dh    String // Encryption key
   auth      String // Auth secret
   userAgent String? // Browser info
+  locale    String? // uz | uz-Cyrl | ru — bildirishnoma shu tilda (null — uz)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

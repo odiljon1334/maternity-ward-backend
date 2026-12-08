@@ -8,7 +8,9 @@ import {
   Query,
   Body,
   UseGuards,
+  Headers,
 } from '@nestjs/common';
+import { apiLocaleOf, translateText } from '../common/i18n/translate-error';
 import { NotificationsService } from './notifications.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -34,18 +36,27 @@ export class NotificationsController {
   constructor(private readonly service: NotificationsService) {}
 
   @Get()
-  findAll(
+  async findAll(
     @CurrentUser('sub') userId: string,
     @CurrentUser('hospitalId') hospitalId: string | null,
     @CurrentUser('role') role: UserRole,
     @Query('unreadOnly') unreadOnly?: string,
     @Query('limit') limit?: string,
+    @Headers('x-locale') localeHeader?: string,
   ) {
     const scope: Scope = { userId, hospitalId, role };
-    return this.service.findAll(scope, {
+    const locale = apiLocaleOf(localeHeader);
+    // Qo'ng'iroqcha muntazam so'raydi — push qurilmalari tili shu bilan yangilanib turadi
+    void this.service.syncPushLocale(userId, locale).catch(() => undefined);
+    const rows = await this.service.findAll(scope, {
       unreadOnly: unreadOnly === 'true',
       limit: limit ? Number(limit) : 50,
     });
+    return rows.map((n) => ({
+      ...n,
+      title: translateText(n.title, locale),
+      message: translateText(n.message, locale),
+    }));
   }
 
   @Get('unread-count')

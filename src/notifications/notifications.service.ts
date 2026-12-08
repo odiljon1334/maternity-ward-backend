@@ -294,4 +294,12 @@ export class NotificationsService {
       total: uniqueChats.length,
     };
   }
+
+  /** Foydalanuvchining push qurilmalari tilini yangilaydi (o'zgargan bo'lsa) */
+  async syncPushLocale(userId: string, locale: string) {
+    await this.prisma.pushSubscription.updateMany({
+      where: { userId, OR: [{ locale: null }, { locale: { not: locale } }] },
+      data: { locale },
+    });
+  }
 }

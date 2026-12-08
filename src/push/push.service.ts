@@ -3,6 +3,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import * as webpush from 'web-push';
 import { NotificationType, UserRole } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  isApiLocale,
+  translateText,
+  type ApiLocale,
+} from '../common/i18n/translate-error';
 
 export interface PushPayload {
   title: string;
@@ -46,6 +51,7 @@ export class PushService {
       keys: { p256dh: string; auth: string };
       userAgent?: string;
     },
+    locale: ApiLocale = 'uz',
   ) {
     return this.prisma.pushSubscription.upsert({
       where: { endpoint: sub.endpoint },
@@ -54,6 +60,7 @@ export class PushService {
         p256dh: sub.keys.p256dh,
         auth: sub.keys.auth,
         userAgent: sub.userAgent,
+        locale,
       },
       create: {
         userId,
@@ -61,6 +68,7 @@ export class PushService {
         p256dh: sub.keys.p256dh,
         auth: sub.keys.auth,
         userAgent: sub.userAgent,
+        locale,
       },
     });
   }
@@ -129,9 +137,16 @@ export class PushService {
 
   // ── Internal: send one notification ───────────────────────────────
   private async sendOne(
-    sub: { endpoint: string; p256dh: string; auth: string },
+    sub: {
+      endpoint: string;
+      p256dh: string;
+      auth: string;
+      locale?: string | null;
+    },
     payload: PushPayload,
   ) {
+    // Matn qurilma tilida (katalogda yo'q matn — o'zbekcha qoladi)
+    const locale = isApiLocale(sub.locale) ? sub.locale : 'uz';
     try {
       const result = await webpush.sendNotification(
         {
@@ -139,8 +154,8 @@ export class PushService {
           keys: { p256dh: sub.p256dh, auth: sub.auth },
         },
         JSON.stringify({
-          title: payload.title,
-          body: payload.body,
+          title: translateText(payload.title, locale),
+          body: translateText(payload.body, locale),
           icon: payload.icon ?? '/icons/icon-192x192.png',
           badge: payload.badge ?? '/icons/icon-192x192.png',
           url: payload.url ?? '/dashboard',

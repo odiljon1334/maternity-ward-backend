@@ -7,6 +7,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Headers,
 } from '@nestjs/common';
 import { PushService } from './push.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -14,6 +15,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { UserRole } from '@prisma/client';
+import { apiLocaleOf } from '../common/i18n/translate-error';
 
 @Controller('push')
 @UseGuards(JwtAuthGuard)
@@ -31,8 +33,9 @@ export class PushController {
       keys: { p256dh: string; auth: string };
       userAgent?: string;
     },
+    @Headers('x-locale') locale?: string,
   ) {
-    return this.svc.subscribe(userId, body);
+    return this.svc.subscribe(userId, body, apiLocaleOf(locale));
   }
 
   /** Subscription'ni o'chirish */
