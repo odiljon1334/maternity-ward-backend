@@ -110,12 +110,26 @@ export class CronService {
 
         const isOnline = rawStatus.toLowerCase() === 'online';
         if (isOnline) {
+          // Uzilish davridagi o'tishlar terminal jurnalidan keyinroq yuklanadi
+          // (TerminalOpsService.runPendingBackfills). 2 daqiqa zaxira — uzilish
+          // aniqlanishidan oldingi kech skanlar ham qamraladi; oldin
+          // yuklanmagan oyna bo'lsa eng erta boshlanishi saqlanadi.
+          const gapStart = terminal.offlineSince
+            ? new Date(terminal.offlineSince.getTime() - 2 * 60_000)
+            : null;
+          const backfillFrom =
+            gapStart &&
+            terminal.backfillFrom &&
+            terminal.backfillFrom < gapStart
+              ? terminal.backfillFrom
+              : gapStart;
           const recovered = await this.prisma.hikTerminal.updateMany({
             where: { id: terminal.id, offlineSince: { not: null } },
             data: {
               lastSeenAt: now,
               offlineSince: null,
               lastOfflineAlertAt: null,
+              ...(backfillFrom ? { backfillFrom, backfillUntil: now } : {}),
             },
           });
 

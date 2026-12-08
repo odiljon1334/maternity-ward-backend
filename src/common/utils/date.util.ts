@@ -55,7 +55,7 @@ export class DateUtil {
    * Parse Hikvision terminal time (UTC+5 Toshkent)
    * Terminal sends local time without timezone → we attach +05:00
    */
-  static parseTerminalTime(eventTime?: string): Date {
+  static parseTerminalTime(eventTime?: string, maxPastMs = 86_400_000): Date {
     if (!eventTime) return new Date();
     const hasTimezone = /[Z]$|[+-]\d{2}:?\d{2}$/.test(eventTime.trim());
     const timeStr =
@@ -67,7 +67,7 @@ export class DateUtil {
     const serverNow = new Date();
     const diffMs = Math.abs(serverNow.getTime() - parsed.getTime());
     if (parsed > serverNow && diffMs > 60_000) return serverNow;
-    if (diffMs > 86_400_000) return serverNow;
+    if (diffMs > maxPastMs) return serverNow;
     return parsed;
   }
 

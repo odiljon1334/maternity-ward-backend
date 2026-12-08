@@ -910,6 +910,75 @@ export class HikvisionService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  // ═══════════════════════════════════════════════════════
+  // Terminal boshqaruvi (terminal-ops) uchun umumiy yordamchilar
+  // ═══════════════════════════════════════════════════════
+
+  /**
+   * Gateway orqali ixtiyoriy ISAPI so'rov. `xml` berilsa tana XML sifatida
+   * ketadi (System/time kabi yo'llar JSON tanani rad etadi).
+   */
+  async isapi<T = any>(
+    method: 'GET' | 'PUT' | 'POST',
+    pathName: string,
+    devIndex: string,
+    body?: { json?: unknown; xml?: string },
+  ): Promise<T> {
+    const url = this.buildUrl(
+      pathName,
+      body?.xml !== undefined ? { devIndex } : { format: 'json', devIndex },
+    );
+    const response = await this.digestRequest<T>(
+      method,
+      url,
+      body?.xml !== undefined
+        ? { data: body.xml, headers: { 'Content-Type': 'application/xml' } }
+        : body?.json !== undefined
+          ? { data: body.json, headers: { 'Content-Type': 'application/json' } }
+          : {},
+    );
+    return response.data;
+  }
+
+  /** Terminaldagi barcha xodimlar (huquq va yuz soni bilan) — solishtirish uchun */
+  async listTerminalPersons(devIndex: string): Promise<any[]> {
+    const url = this.buildUrl('/ISAPI/AccessControl/UserInfo/Search', {
+      format: 'json',
+      devIndex,
+    });
+    const out = new Map<string, any>();
+    const searchID = crypto.randomUUID();
+    let position = 0;
+    for (let page = 0; page < 500; page++) {
+      const response = await this.digestRequest('POST', url, {
+        data: {
+          UserInfoSearchCond: {
+            searchID,
+            searchResultPosition: position,
+            maxResults: 30,
+          },
+        },
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const search = response.data?.UserInfoSearch;
+      if (
+        !search ||
+        (search.UserInfo !== undefined && !Array.isArray(search.UserInfo))
+      )
+        throw new Error('Terminal UserInfoSearch javobi noto‘g‘ri');
+      const list: any[] = search.UserInfo ?? [];
+      const before = out.size;
+      for (const u of list) if (u?.employeeNo) out.set(String(u.employeeNo), u);
+      if (search.responseStatusStrg !== 'MORE') return [...out.values()];
+      if (out.size === before)
+        throw new Error('Terminal foydalanuvchi sahifasi takrorlandi');
+      position += list.length;
+    }
+    throw new Error(
+      'Terminal foydalanuvchi qidiruvi sahifalash chegarasidan oshdi',
+    );
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
   // Bulk Sync — fon vazifasi (progress bilan), mavjudlarini skip qiladi
   // ═══════════════════════════════════════════════════════════════════════════

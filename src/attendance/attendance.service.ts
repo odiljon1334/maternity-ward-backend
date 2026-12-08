@@ -98,7 +98,16 @@ export interface HikvisionEvent {
    */
   terminalEventType: TerminalEventType | null;
   rawPayload?: any;
+  /**
+   * Terminal uzilgan paytdagi o'tish keyinroq terminal jurnalidan
+   * yuklanmoqda: vaqt 7 kungacha o'tmishda bo'lishi mumkin, jonli
+   * xabarlar (dashboard signal, xodimga Telegram) yuborilmaydi.
+   */
+  backfill?: boolean;
 }
+
+/** Yuklanadigan o'tishlar uchun eng uzoq o'tmish */
+export const BACKFILL_MAX_PAST_MS = 7 * 86_400_000;
 
 /** processHikvisionEvent natijasi */
 export interface ProcessResult {
@@ -248,6 +257,7 @@ export class AttendanceService {
       eventTime,
       terminalEventType,
       rawPayload,
+      backfill,
     } = event;
 
     // 1. Xodimni topish
@@ -295,7 +305,10 @@ export class AttendanceService {
       return null;
     }
 
-    const eventDate = DateUtil.parseTerminalTime(eventTime);
+    const eventDate = DateUtil.parseTerminalTime(
+      eventTime,
+      backfill ? BACKFILL_MAX_PAST_MS : undefined,
+    );
     let workDate = DateUtil.startOfDay(eventDate);
     const tzDate = dayjs(eventDate).tz(TZ);
 
@@ -413,6 +426,7 @@ export class AttendanceService {
       shift,
       attendance,
       deviceId,
+      quiet: !!backfill,
     });
   }
 
@@ -424,7 +438,21 @@ export class AttendanceService {
     employee: any,
     action: 'CHECK_IN' | 'CHECK_OUT',
     attendance: any,
+    quiet = false,
   ) {
+    if (quiet) {
+      // Kech yuklangan o'tish: jonli signal va Telegram yo'q, uzr qoidasi qoladi
+      if (
+        action === 'CHECK_IN' &&
+        attendance?.workDate &&
+        attendance.lateMinutes > 0
+      ) {
+        applyNoticeExcuse(this.prisma, employee.id, attendance.workDate).catch(
+          () => {},
+        );
+      }
+      return;
+    }
     try {
       this.locationGateway.broadcastAttendance(employee.hospitalId ?? null, {
         id: `${attendance.id}-${action}`,
@@ -675,7 +703,7 @@ export class AttendanceService {
       true,
     ); // isCheckIn=true
 
-    this.emitAttendanceEvent(employee, 'CHECK_IN', attendance);
+    this.emitAttendanceEvent(employee, 'CHECK_IN', attendance, ctx.quiet);
 
     return {
       employee,
@@ -770,7 +798,7 @@ export class AttendanceService {
       true,
     );
 
-    this.emitAttendanceEvent(employee, 'CHECK_IN', updated);
+    this.emitAttendanceEvent(employee, 'CHECK_IN', updated, ctx.quiet);
 
     return {
       employee,
@@ -847,7 +875,7 @@ export class AttendanceService {
       overtimeMinutes,
     );
 
-    this.emitAttendanceEvent(employee, 'CHECK_OUT', updated);
+    this.emitAttendanceEvent(employee, 'CHECK_OUT', updated, ctx.quiet);
 
     return {
       employee,
@@ -2792,4 +2820,6 @@ interface EventContext {
   shift: any | null;
   attendance: any | null;
   deviceId?: string;
+  /** Kech yuklangan o'tish — jonli xabarlarsiz */
+  quiet?: boolean;
 }

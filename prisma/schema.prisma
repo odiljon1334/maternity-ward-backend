@@ -1393,7 +1393,33 @@ model HikTerminal {
   lastSeenAt         DateTime? // Gateway oxirgi marta online ko'rsatgan vaqt
   offlineSince       DateTime? // Uzluksiz offline holat boshlangan vaqt
   lastOfflineAlertAt DateTime? // Shu uzilish uchun ogohlantirish yuborilgan vaqt
+  // Terminal ma'lumoti (ISAPI/System/deviceInfo) — "Aloqani tekshirish"da yangilanadi
+  model              String?
+  serialNumber       String?
+  firmwareVersion    String?
+  infoCheckedAt      DateTime?
+  // Uzilish tugagach shu vaqtdan boshlab o'tishlar terminal jurnalidan yuklanadi (AcsEvent)
+  backfillFrom       DateTime?
+  backfillUntil      DateTime?
+  lastBackfillAt     DateTime?
   createdAt          DateTime  @default(now())
+  logs               HikTerminalLog[]
+}
+
+/// Terminal ustidagi amallar jurnali (aloqa, vaqt, solishtirish, tuzatish, o'tishlarni yuklash)
+model HikTerminalLog {
+  id         String      @id @default(uuid())
+  terminalId String
+  terminal   HikTerminal @relation(fields: [terminalId], references: [id], onDelete: Cascade)
+  hospitalId String
+  userId     String?     // null — tizim (cron)
+  action     String      // INFO | TIME_SYNC | COMPARE | REPAIR | BACKFILL | REBOOT
+  ok         Boolean     @default(true)
+  message    String?
+  details    Json?
+  createdAt  DateTime    @default(dbgenerated("(now() AT TIME ZONE 'UTC'::text)"))
+
+  @@index([terminalId, createdAt])
 }
 
 model LiveLocation {

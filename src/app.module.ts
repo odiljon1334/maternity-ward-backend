@@ -34,6 +34,7 @@ import { OpenShiftsModule } from './open-shifts/open-shifts.module';
 import { PushModule } from './push/push.module';
 import { BirthdayModule } from './birthday/birthday.module';
 import { HikvisionModule } from './hikvision/hikvision.module';
+import { TerminalOpsModule } from './hikvision/terminal-ops.module';
 import { LocationModule } from './location/location.module';
 import { UsersModule } from './users/users.module';
 import { DidoxModule } from './didox/didox.module';
@@ -90,6 +91,7 @@ import { OperationalCenterModule } from './operational-center/operational-center
     MinistryModule,
     HikConnectModule,
     HikvisionModule,
+    TerminalOpsModule,
     HealthModule,
     LeaveModule,
     AttendanceNoticesModule,
