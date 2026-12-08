@@ -118,8 +118,9 @@ describe('SubscriptionBillingService', () => {
   it("invoys summasi Telegram uchun tiyinda (so'm × 100) va serverda saqlanadi", async () => {
     const { svc, invoices } = setup({ employees: 20 });
     const res: any = await svc.createInvoice('h1', 'chat-1', 'MONTHLY', NOW);
-    const expectedSom = getStaffPricing(20, { period: res.startPeriod })
-      .monthlyTotal!;
+    // Yangi to'lov doim amaldagi narxda — eski oy uchun ham
+    const expectedSom = getStaffPricing(20).monthlyTotal!;
+    expect(expectedSom).toBe(600_000);
     expect(res.ok).toBe(true);
     expect(res.amountSom).toBe(expectedSom);
     expect(res.amountMinor).toBe(expectedSom * UZS_MINOR_UNITS);
@@ -140,9 +141,8 @@ describe('SubscriptionBillingService', () => {
     const res: any = await svc.createInvoice('h1', 'chat-1', 'ANNUAL', NOW);
     expect(res.months).toBe(12);
     expect(res.coverage).toBe('Noyabr 2026 – Oktabr 2027');
-    expect(res.amountSom).toBe(
-      getStaffPricing(20, { period: res.startPeriod }).annualTotal,
-    );
+    // 2026-11 eski narx oyi bo'lsa ham — amaldagi narx
+    expect(res.amountSom).toBe(getStaffPricing(20).annualTotal);
   });
 
   it('yangi invoys shu shifoxonaning barcha eski ochiq invoyslarini yopadi (boshqa chatnikini ham)', async () => {

@@ -130,8 +130,9 @@ export class SubscriptionBillingService {
     const state = await this.payments.getBillingState(hospitalId, now);
     if (state.employeeCount <= 0) return { ok: false, reason: 'NO_EMPLOYEES' };
     const months = monthsForType(type);
+    // Yangi to'lov doim amaldagi narxda — to'lanmagan eski oylar uchun ham
+    // (to'langan oylar qoplamasi billing.util'da o'z oyi narxi bilan baholanadi)
     const pricing = getStaffPricing(state.employeeCount, {
-      period: months > 1 ? state.annualStart : state.nextPeriod,
       customMonthly: toCustom(hospital.customMonthlyPrice),
     });
     if (pricing.negotiated) return { ok: false, reason: 'NEGOTIATED' };

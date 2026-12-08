@@ -272,7 +272,11 @@ export class TelegramService implements OnModuleInit {
   private readonly logger = new Logger(TelegramService.name);
   private bot: Telegraf;
   /** Blok filtrisiz asl callApi (faqat hisob-varaq kabi billing xabarlari uchun) */
-  private rawCallApi?: (method: string, payload: any, options?: any) => Promise<any>;
+  private rawCallApi?: (
+    method: string,
+    payload: any,
+    options?: any,
+  ) => Promise<any>;
   private botUsername: string | null = null;
   /** Rahbar tugmalari (tasdiqlash/rad etish) — so'rov turi bo'yicha servislar ro'yxatdan o'tkazadi */
   private decisionHandlers = new Map<DecisionKind, DecisionHandler>();
@@ -670,15 +674,9 @@ export class TelegramService implements OnModuleInit {
       // Telegram to'lovlari birga, yillik to'lov 12 oyni qoplaydi)
       const state = await this.billing.getState(linked.id);
       const customMonthly = toCustom(linked.customMonthlyPrice);
-      // Invoys qaysi oydan boshlansa, o'sha oyning narxi (SubscriptionBillingService bilan bir xil)
-      const pricing = getStaffPricing(empCount, {
-        period: state.nextPeriod,
-        customMonthly,
-      });
-      const annualPricing = getStaffPricing(empCount, {
-        period: state.annualStart,
-        customMonthly,
-      });
+      // Yangi to'lov doim amaldagi narxda (eski oylar uchun ham) — SubscriptionBillingService bilan bir xil
+      const pricing = getStaffPricing(empCount, { customMonthly });
+      const annualPricing = pricing;
       const fmtDate = (d: Date) =>
         d.toLocaleDateString(intlOf(), { timeZone: 'Asia/Tashkent' });
       const subLine =
@@ -2030,9 +2028,14 @@ export class TelegramService implements OnModuleInit {
     captionHtml: BotMsg,
   ): Promise<number> {
     if (!this.bot) return 0;
-    const send = this.rawCallApi ?? this.bot.telegram.callApi.bind(this.bot.telegram);
+    const send =
+      this.rawCallApi ?? this.bot.telegram.callApi.bind(this.bot.telegram);
     const subs = await this.prisma.telegramSubscription.findMany({
-      where: { hospitalId, isActive: true, role: { in: ['DIRECTOR', 'ADMIN'] } },
+      where: {
+        hospitalId,
+        isActive: true,
+        role: { in: ['DIRECTOR', 'ADMIN'] },
+      },
       select: { chatId: true },
       distinct: ['chatId'],
     });
@@ -2047,7 +2050,9 @@ export class TelegramService implements OnModuleInit {
         } as any);
         delivered++;
       } catch (e: any) {
-        this.logger.warn(`Hisob-varaq yuborilmadi chat=${chatId}: ${e?.message ?? e}`);
+        this.logger.warn(
+          `Hisob-varaq yuborilmadi chat=${chatId}: ${e?.message ?? e}`,
+        );
       }
     }
     return delivered;
