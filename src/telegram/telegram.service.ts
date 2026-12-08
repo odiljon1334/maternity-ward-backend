@@ -28,6 +28,9 @@ import {
 } from './employee-messages';
 import {
   bt,
+  hasBotKey,
+  renderMsg,
+  type BotMsg,
   guessBotLocale,
   isBotLocale,
   matchesBotKey,
@@ -142,34 +145,34 @@ function todayDateStr() {
 function mainKeyboard(linked: boolean) {
   if (!linked) {
     return Markup.inlineKeyboard([
-      [Markup.button.callback(bt("b.1"), 'cmd_link')],
+      [Markup.button.callback(bt('b.1'), 'cmd_link')],
     ]);
   }
   return Markup.inlineKeyboard([
     [
-      Markup.button.callback(bt("b.2"), 'cmd_today'),
-      Markup.button.callback(bt("b.3"), 'cmd_absent'),
+      Markup.button.callback(bt('b.2'), 'cmd_today'),
+      Markup.button.callback(bt('b.3'), 'cmd_absent'),
     ],
     [
-      Markup.button.callback(bt("b.4"), 'cmd_week'),
-      Markup.button.callback(bt("b.5"), 'cmd_month'),
+      Markup.button.callback(bt('b.4'), 'cmd_week'),
+      Markup.button.callback(bt('b.5'), 'cmd_month'),
     ],
-    [Markup.button.callback(bt("b.6"), 'cmd_subscription')],
-    [Markup.button.callback(bt("b.7"), 'cmd_settings')],
+    [Markup.button.callback(bt('b.6'), 'cmd_subscription')],
+    [Markup.button.callback(bt('b.7'), 'cmd_settings')],
   ]);
 }
 
 /** Oddiy xodim (shaxsiy ulanish) menyusi */
 function employeeKeyboard(remindersOn: boolean) {
   return Markup.inlineKeyboard([
-    [Markup.button.callback(bt("b.8"), 'cmd_my_today')],
+    [Markup.button.callback(bt('b.8'), 'cmd_my_today')],
     [
       Markup.button.callback(
-        remindersOn ? bt("b.9") : bt("b.10"),
+        remindersOn ? bt('b.9') : bt('b.10'),
         'cmd_my_reminders',
       ),
     ],
-    [Markup.button.callback(bt("b.11"), 'cmd_my_unlink')],
+    [Markup.button.callback(bt('b.11'), 'cmd_my_unlink')],
   ]);
 }
 
@@ -231,8 +234,8 @@ const linkInstructions = () => bt('k.linkHelp');
 function todayDetailKeyboard() {
   return Markup.inlineKeyboard([
     [
-      Markup.button.callback(bt("b.13"), 'cmd_came'),
-      Markup.button.callback(bt("b.14"), 'cmd_notcame'),
+      Markup.button.callback(bt('b.13'), 'cmd_came'),
+      Markup.button.callback(bt('b.14'), 'cmd_notcame'),
     ],
   ]);
 }
@@ -461,7 +464,6 @@ export class TelegramService implements OnModuleInit {
     bot.start(async (ctx) => {
       const chatId = String(ctx.chat.id);
       const username = ctx.from?.username || ctx.from?.first_name || '';
-      const firstName = ctx.from?.first_name || bt("b.15");
 
       // Mobil ilovadan kelgan bir martalik havola: /start L_<token>
       const payload = String((ctx as any).payload ?? '').trim();
@@ -520,9 +522,7 @@ export class TelegramService implements OnModuleInit {
         data: { isActive: false },
       });
       await this.access.setReminders({ chatId: String(ctx.chat.id) }, false);
-      await ctx.reply(
-        bt("b.23"),
-      );
+      await ctx.reply(bt('b.23'));
     });
 
     // ── Text commands ─────────────────────────────────────────────────────────
@@ -656,7 +656,7 @@ export class TelegramService implements OnModuleInit {
       await ack(ctx);
       const chatId = this.chatIdFromCtx(ctx);
       const linked = await this.getLinkedHospital(chatId);
-      if (!linked) return ctx.reply(bt("b.30"));
+      if (!linked) return ctx.reply(bt('b.30'));
 
       const empCount = await this.prisma.employee.count({
         where: { hospitalId: linked.id, firedAt: null },
@@ -670,24 +670,28 @@ export class TelegramService implements OnModuleInit {
         d.toLocaleDateString('uz-UZ', { timeZone: 'Asia/Tashkent' });
       const subLine =
         state.paidThrough && state.paidThrough.getTime() >= Date.now()
-          ? bt("b.31", { v1: fmtDate(state.paidThrough) })
+          ? bt('b.31', { v1: fmtDate(state.paidThrough) })
           : state.overduePeriods.length
-            ? bt("b.32", { v1: state.overduePeriods.map((p) => coverageLabel(p, 1)).join(', ') })
-            : bt("b.33");
-      const nextLine = bt("b.34", { v1: coverageLabel(state.nextPeriod, 1) });
+            ? bt('b.32', {
+                v1: state.overduePeriods
+                  .map((p) => coverageLabel(p, 1))
+                  .join(', '),
+              })
+            : bt('b.33');
+      const nextLine = bt('b.34', { v1: coverageLabel(state.nextPeriod, 1) });
 
       if (pricing.negotiated) {
         await ctx.reply(
-          bt("b.35") +
+          bt('b.35') +
             `🏥 ${linked.name}\n` +
-            bt("b.36", { empCount }) +
+            bt('b.36', { empCount }) +
             `${subLine}\n\n` +
-            bt("b.37") +
-            bt("b.38"),
+            bt('b.37') +
+            bt('b.38'),
           {
             parse_mode: 'HTML',
             ...Markup.inlineKeyboard([
-              [Markup.button.callback(bt("b.39"), 'cmd_back')],
+              [Markup.button.callback(bt('b.39'), 'cmd_back')],
             ]),
           },
         );
@@ -698,35 +702,43 @@ export class TelegramService implements OnModuleInit {
       const annualTotal = pricing.annualTotal!;
       const saving = monthlyTotal * 12 - annualTotal;
       const breakdownLine = pricing.isFlat
-        ? bt("b.40", { v1: monthlyTotal.toLocaleString() }) +
-          bt("b.41", { v1: annualTotal.toLocaleString() })
-        : bt("b.42", { empCount, v1: pricing.perEmployeeMonthly!.toLocaleString(), v2: monthlyTotal.toLocaleString() }) +
-          bt("b.43", { empCount, v1: pricing.perEmployeeAnnual!.toLocaleString(), v2: annualTotal.toLocaleString() });
+        ? bt('b.40', { v1: monthlyTotal.toLocaleString() }) +
+          bt('b.41', { v1: annualTotal.toLocaleString() })
+        : bt('b.42', {
+            empCount,
+            v1: pricing.perEmployeeMonthly!.toLocaleString(),
+            v2: monthlyTotal.toLocaleString(),
+          }) +
+          bt('b.43', {
+            empCount,
+            v1: pricing.perEmployeeAnnual!.toLocaleString(),
+            v2: annualTotal.toLocaleString(),
+          });
 
       await ctx.reply(
-        bt("b.35") +
+        bt('b.35') +
           `🏥 ${linked.name}\n` +
-          bt("b.36", { empCount }) +
+          bt('b.36', { empCount }) +
           `${subLine}\n${nextLine}\n\n` +
-          bt("b.44", { planLabel: pricing.planLabel }) +
+          bt('b.44', { planLabel: pricing.planLabel }) +
           breakdownLine +
-          `   <i>(${saving.toLocaleString()} so'm tejaysiz)</i>`,
+          bt('n.save', { sum: saving.toLocaleString() }),
         {
           parse_mode: 'HTML',
           ...Markup.inlineKeyboard([
             [
               Markup.button.callback(
-                bt("b.45", { v1: monthlyTotal.toLocaleString() }),
+                bt('b.45', { v1: monthlyTotal.toLocaleString() }),
                 `pay_monthly:${linked.id}`,
               ),
             ],
             [
               Markup.button.callback(
-                bt("b.46", { v1: annualTotal.toLocaleString() }),
+                bt('b.46', { v1: annualTotal.toLocaleString() }),
                 `pay_annual:${linked.id}`,
               ),
             ],
-            [Markup.button.callback(bt("b.39"), 'cmd_back')],
+            [Markup.button.callback(bt('b.39'), 'cmd_back')],
           ]),
         },
       );
@@ -740,10 +752,7 @@ export class TelegramService implements OnModuleInit {
       type: 'MONTHLY' | 'ANNUAL',
     ) => {
       const paymentToken = this.config.get<string>('TELEGRAM_PAYMENT_TOKEN');
-      if (!paymentToken)
-        return ctx.reply(
-          bt("b.47"),
-        );
+      if (!paymentToken) return ctx.reply(bt('b.47'));
 
       const hospital = await this.prisma.hospital.findUnique({
         where: { id: hospitalId },
@@ -759,27 +768,25 @@ export class TelegramService implements OnModuleInit {
       );
       if ('reason' in inv) {
         if (inv.reason === 'NEGOTIATED') {
-          return ctx.reply(
-            bt("b.48") +
-              bt("b.49"),
-          );
+          return ctx.reply(bt('b.48') + bt('b.49'));
         }
-        return ctx.reply(
-          bt("b.50"),
-        );
+        return ctx.reply(bt('b.50'));
       }
 
       const { pricing } = inv;
       const isMonthly = type === 'MONTHLY';
-      const title = isMonthly ? bt("b.51") : bt("b.52");
+      const title = isMonthly ? bt('b.51') : bt('b.52');
       const perUnitLabel = isMonthly
         ? pricing.perEmployeeMonthly
         : pricing.perEmployeeAnnual;
       const descriptionLine =
         `${hospital.name} — ${inv.coverage}\n` +
         (pricing.isFlat
-          ? bt("b.53", { planLabel: pricing.planLabel })
-          : bt("b.54", { employeeCount: inv.employeeCount, v1: perUnitLabel!.toLocaleString() }));
+          ? bt('b.53', { planLabel: pricing.planLabel })
+          : bt('b.54', {
+              employeeCount: inv.employeeCount,
+              v1: perUnitLabel!.toLocaleString(),
+            }));
 
       try {
         // Telegraf v4: sendInvoice BITTA obyekt qabul qiladi. Ilgari eski
@@ -813,9 +820,7 @@ export class TelegramService implements OnModuleInit {
               : ''),
         );
         await this.billing.cancelInvoice(inv.invoiceId).catch(() => undefined);
-        await ctx.reply(
-          bt("b.55"),
-        );
+        await ctx.reply(bt('b.55'));
       }
     };
 
@@ -861,10 +866,7 @@ export class TelegramService implements OnModuleInit {
         this.logger.error(
           `pre_checkout tekshiruvi xatosi: ${e instanceof Error ? e.message : String(e)}`,
         );
-        await ctx.answerPreCheckoutQuery(
-          false,
-          bt("b.56"),
-        );
+        await ctx.answerPreCheckoutQuery(false, bt('b.56'));
       }
     });
 
@@ -901,25 +903,32 @@ export class TelegramService implements OnModuleInit {
       }
 
       if (result.status === 'UNKNOWN_INVOICE') {
-        await ctx.reply(
-          bt("b.57"),
-        );
+        await ctx.reply(bt('b.57'));
         return;
       }
 
       const validLine = result.validUntil
-        ? bt("b.58", { v1: result.validUntil.toLocaleDateString('uz-UZ', { timeZone: 'Asia/Tashkent' }) })
+        ? bt('b.58', {
+            v1: result.validUntil.toLocaleDateString('uz-UZ', {
+              timeZone: 'Asia/Tashkent',
+            }),
+          })
         : '';
       await ctx.reply(
-        bt("b.59", { v1: result.status === 'DUPLICATE' ? 'avval qabul qilingan' : 'muvaffaqiyatli' }) +
+        bt('b.59', {
+          v1:
+            result.status === 'DUPLICATE'
+              ? 'avval qabul qilingan'
+              : 'muvaffaqiyatli',
+        }) +
           `🏥 ${result.hospitalName}\n` +
-          bt("b.60", { v1: result.amountSom.toLocaleString() }) +
-          bt("b.61", { coverage: result.coverage }) +
+          bt('b.60', { v1: result.amountSom.toLocaleString() }) +
+          bt('b.61', { coverage: result.coverage }) +
           (result.employeeCount != null
-            ? bt("b.62", { employeeCount: result.employeeCount })
+            ? bt('b.62', { employeeCount: result.employeeCount })
             : '') +
           validLine +
-          bt("b.63"),
+          bt('b.63'),
         { parse_mode: 'HTML', ...mainKeyboard(true) },
       );
     });
@@ -930,15 +939,13 @@ export class TelegramService implements OnModuleInit {
       const linked = await this.getLinkedHospital(chatId);
       if (linked) {
         await ctx.reply(
-          bt("b.64") +
-            bt("b.65", { name: linked.name }) +
-            bt("b.66"),
+          bt('b.64') + bt('b.65', { name: linked.name }) + bt('b.66'),
           {
             parse_mode: 'HTML',
             ...Markup.inlineKeyboard([
               [Markup.button.callback(bt('k.lang'), 'cmd_lang')],
-              [Markup.button.callback(bt("b.67"), 'cmd_unlink')],
-              [Markup.button.callback(bt("b.39"), 'cmd_back')],
+              [Markup.button.callback(bt('b.67'), 'cmd_unlink')],
+              [Markup.button.callback(bt('b.39'), 'cmd_back')],
             ]),
           },
         );
@@ -953,17 +960,14 @@ export class TelegramService implements OnModuleInit {
         where: { chatId },
         data: { isActive: false },
       });
-      await ctx.reply(
-        bt("b.68"),
-        { ...guestMenu() },
-      );
+      await ctx.reply(bt('b.68'), { ...guestMenu() });
     });
 
     bot.action('cmd_back', async (ctx) => {
       await ctx.answerCbQuery();
       const chatId = this.chatIdFromCtx(ctx);
       const linked = await this.getLinkedHospital(chatId);
-      await ctx.reply(bt("b.69"), { ...mainKeyboard(!!linked) });
+      await ctx.reply(bt('b.69'), { ...mainKeyboard(!!linked) });
     });
 
     // ── "Kechikaman" xabari: rahbar tugmasi ───────────────────────────────
@@ -976,7 +980,7 @@ export class TelegramService implements OnModuleInit {
         const handler = this.decisionHandlers.get(kind as DecisionKind);
         const sub = await this.getSubscriberByChatId(this.chatIdFromCtx(ctx));
         if (!sub?.hospitalId || !handler) {
-          await ctx.answerCbQuery(bt("b.70"));
+          await ctx.answerCbQuery(bt('b.70'));
           return;
         }
         const result = await handler(
@@ -1008,7 +1012,7 @@ export class TelegramService implements OnModuleInit {
       const [, verb, id] = ctx.match as RegExpMatchArray;
       const handler = this.employeeActionHandlers.get('openshift');
       if (!handler) {
-        await ctx.answerCbQuery(bt("b.71"));
+        await ctx.answerCbQuery(bt('b.71'));
         return;
       }
       const result = await handler(
@@ -1059,21 +1063,15 @@ export class TelegramService implements OnModuleInit {
       if (!links.length) return this.sendLinkPrompt(ctx);
       const next = !links.some((l) => l.telegramReminders);
       await this.access.setReminders({ chatId }, next);
-      await ctx.reply(
-        next
-          ? bt("b.72")
-          : bt("b.73"),
-        { ...employeeKeyboard(next) },
-      );
+      await ctx.reply(next ? bt('b.72') : bt('b.73'), {
+        ...employeeKeyboard(next),
+      });
     });
 
     bot.action('cmd_my_unlink', async (ctx) => {
       await ctx.answerCbQuery();
       await this.access.unlinkPersonal({ chatId: this.chatIdFromCtx(ctx) });
-      await ctx.reply(
-        bt("b.74"),
-        { ...guestMenu() },
-      );
+      await ctx.reply(bt('b.74'), { ...guestMenu() });
     });
 
     bot.action('cmd_link', async (ctx) => {
@@ -1113,10 +1111,7 @@ export class TelegramService implements OnModuleInit {
       // Faqat O'Z raqamini ulashgan bo'lishi shart — boshqa kontaktni
       // "forward" qilib ulanib bo'lmaydi.
       if (!contact?.user_id || contact.user_id !== ctx.from?.id) {
-        await ctx.reply(
-          bt("b.75"),
-          contactKeyboard(),
-        );
+        await ctx.reply(bt('b.75'), contactKeyboard());
         return;
       }
 
@@ -1146,12 +1141,7 @@ export class TelegramService implements OnModuleInit {
         }
         // Hech qanday ism/muassasa/rol oshkor qilinmaydi.
         this.logger.warn(`Telegram ulanish rad etildi: chat=${chatId}`);
-        await ctx.reply(
-          bt("b.77") +
-            bt("b.78") +
-            bt("b.79"),
-          guestMenu(),
-        );
+        await ctx.reply(bt('b.77') + bt('b.78') + bt('b.79'), guestMenu());
         return;
       }
 
@@ -1167,9 +1157,9 @@ export class TelegramService implements OnModuleInit {
         candidates,
         expiresAt: Date.now() + 10 * 60_000,
       });
-      await ctx.reply(bt("b.80"), Markup.removeKeyboard());
+      await ctx.reply(bt('b.80'), Markup.removeKeyboard());
       await ctx.reply(
-        bt("b.81"),
+        bt('b.81'),
         Markup.inlineKeyboard(
           candidates.map((c, i) => [
             Markup.button.callback(`🏥 ${c.hospitalName}`, `link_pick:${i}`),
@@ -1190,10 +1180,7 @@ export class TelegramService implements OnModuleInit {
           : undefined;
       this.pendingChoices.delete(chatId);
       if (!candidate) {
-        await this.sendLinkPrompt(
-          ctx,
-          bt("b.82"),
-        );
+        await this.sendLinkPrompt(ctx, bt('b.82'));
         return;
       }
       await this.completeLink(ctx, candidate);
@@ -1209,10 +1196,7 @@ export class TelegramService implements OnModuleInit {
       if (digits.length < 9) return;
       if (await this.getLinkedHospital(chatId)) return;
 
-      await this.sendLinkPrompt(
-        ctx,
-        bt("b.83"),
-      );
+      await this.sendLinkPrompt(ctx, bt('b.83'));
     });
   }
 
@@ -1221,7 +1205,8 @@ export class TelegramService implements OnModuleInit {
   private readonly localeCache = new Map<string, BotLocale | null>();
 
   private async savedLocale(chatId: string): Promise<BotLocale | null> {
-    if (this.localeCache.has(chatId)) return this.localeCache.get(chatId) ?? null;
+    if (this.localeCache.has(chatId))
+      return this.localeCache.get(chatId) ?? null;
     // til topilmasa ham bot ishlayveradi (DB xatosi, migratsiya qilinmagan jadval)
     const row = await Promise.resolve()
       .then(() => this.prisma.telegramChat.findUnique({ where: { chatId } }))
@@ -1247,6 +1232,27 @@ export class TelegramService implements OnModuleInit {
   /** Bildirishnoma yuborishda: chat tili (tanlanmagan bo'lsa — o'zbekcha) */
   async localeOfChat(chatId: string): Promise<BotLocale> {
     return (await this.savedLocale(chatId)) ?? DEFAULT_BOT_LOCALE;
+  }
+
+  /** fn ni chat tanlagan tilda ishga tushiradi */
+  async inChat<T>(chatId: string, fn: () => T): Promise<T> {
+    return withBotLocale(await this.localeOfChat(chatId), fn);
+  }
+
+  /**
+   * Obunachilarni tili bo'yicha guruhlab, fn ni har bir guruh uchun o'sha
+   * tilda ishga tushiradi — matn guruhga bir marta yasaladi (ko'pi bilan 3 marta).
+   */
+  private async perLocale<S extends { chatId: string }>(
+    subs: S[],
+    fn: (group: S[]) => Promise<unknown>,
+  ): Promise<void> {
+    const groups = new Map<BotLocale, S[]>();
+    for (const sub of subs) {
+      const l = await this.localeOfChat(sub.chatId);
+      groups.set(l, [...(groups.get(l) ?? []), sub]);
+    }
+    for (const [l, g] of groups) await withBotLocale(l, () => fn(g));
   }
 
   /** Bosh ekran: holatga mos salom va pastki doimiy menyu */
@@ -1278,17 +1284,15 @@ export class TelegramService implements OnModuleInit {
       await ctx.reply(bt('b.84'));
       return;
     }
-    await ctx.reply(
-      bt('k.homeGuest', { name }) + '\n\n' + linkInstructions(),
-      { parse_mode: 'HTML', ...guestMenu() },
-    );
+    await ctx.reply(bt('k.homeGuest', { name }) + '\n\n' + linkInstructions(), {
+      parse_mode: 'HTML',
+      ...guestMenu(),
+    });
   }
 
   private async sendLinkPrompt(ctx: any, prefix?: string) {
     if (ctx.chat?.type && ctx.chat.type !== 'private') {
-      await ctx.reply(
-        bt("b.84"),
-      );
+      await ctx.reply(bt('b.84'));
       return;
     }
     await ctx.reply((prefix ? `${prefix}\n\n` : '') + linkInstructions(), {
@@ -1302,19 +1306,16 @@ export class TelegramService implements OnModuleInit {
     const username = ctx.from?.username || ctx.from?.first_name || '';
     const linked = await this.access.linkChat(chatId, username, candidate);
     if (!linked) {
-      await ctx.reply(
-        bt("b.85"),
-        guestMenu(),
-      );
+      await ctx.reply(bt('b.85'), guestMenu());
       return;
     }
     this.logger.log(
       `Telegram ulandi: chat=${chatId} → ${candidate.hospitalName} (${candidate.fullName})`,
     );
     await ctx.reply(
-      bt("b.86", { hospitalName: candidate.hospitalName }) +
+      bt('b.86', { hospitalName: candidate.hospitalName }) +
         `👤 ${candidate.fullName}\n\n` +
-        bt("b.87"),
+        bt('b.87'),
       { parse_mode: 'HTML', ...managerMenu() },
     );
   }
@@ -1324,11 +1325,7 @@ export class TelegramService implements OnModuleInit {
     const chatId = this.chatIdFromCtx(ctx);
     const res = await this.access.consumeLinkToken(token, chatId);
     if (res === 'expired' || res === 'invalid') {
-      await ctx.reply(
-        res === 'expired'
-          ? bt("b.88")
-          : bt("b.89"),
-      );
+      await ctx.reply(res === 'expired' ? bt('b.88') : bt('b.89'));
       return;
     }
     this.logger.log(
@@ -1371,21 +1368,23 @@ export class TelegramService implements OnModuleInit {
   /** Bo'sh smena taklifi — xodimning shaxsiy chatiga "Olaman / Yo'q" tugmalari bilan. */
   async sendOpenShiftOffer(
     chatId: string,
-    html: string,
+    html: BotMsg,
     openShiftId: string,
   ): Promise<boolean> {
     if (!this.bot) return false;
     try {
-      await this.bot.telegram.sendMessage(chatId, html, {
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-        ...Markup.inlineKeyboard([
-          [
-            Markup.button.callback(bt("b.90"), `oshift_take:${openShiftId}`),
-            Markup.button.callback(bt("b.91"), `oshift_skip:${openShiftId}`),
-          ],
-        ]),
-      });
+      await this.inChat(chatId, () =>
+        this.bot.telegram.sendMessage(chatId, renderMsg(html), {
+          parse_mode: 'HTML',
+          link_preview_options: { is_disabled: true },
+          ...Markup.inlineKeyboard([
+            [
+              Markup.button.callback(bt('b.90'), `oshift_take:${openShiftId}`),
+              Markup.button.callback(bt('b.91'), `oshift_skip:${openShiftId}`),
+            ],
+          ]),
+        }),
+      );
       return true;
     } catch (e: any) {
       this.logger.warn(
@@ -1402,13 +1401,13 @@ export class TelegramService implements OnModuleInit {
   /** Muassasa rahbarlariga (HR-bot obunachilari) tasdiqlash tugmalari bilan xabar */
   async sendDecisionRequest(
     hospitalId: string,
-    html: string,
+    html: BotMsg,
     kind: DecisionKind,
     id: string,
-    labels: { ok: string; no: string } = {
-      ok: bt("b.92"),
-      no: bt("b.93"),
-    },
+    labels: () => { ok: string; no: string } = () => ({
+      ok: bt('b.92'),
+      no: bt('b.93'),
+    }),
   ): Promise<void> {
     if (!this.bot) return;
     const subs = await this.prisma.telegramSubscription.findMany({
@@ -1419,23 +1418,27 @@ export class TelegramService implements OnModuleInit {
       },
       select: { chatId: true },
     });
-    const kb = Markup.inlineKeyboard([
-      [
-        Markup.button.callback(labels.ok, `${kind}_ok:${id}`),
-        Markup.button.callback(labels.no, `${kind}_no:${id}`),
-      ],
-    ]);
-    await Promise.allSettled(
-      subs.map((s) =>
-        this.bot.telegram
-          .sendMessage(s.chatId, html, { parse_mode: 'HTML', ...kb })
-          .catch((e) =>
-            this.logger.warn(
-              `Decision request failed for ${s.chatId}: ${e?.message ?? e}`,
+    await this.perLocale(subs, async (group) => {
+      const l = labels();
+      const text = renderMsg(html);
+      const kb = Markup.inlineKeyboard([
+        [
+          Markup.button.callback(l.ok, `${kind}_ok:${id}`),
+          Markup.button.callback(l.no, `${kind}_no:${id}`),
+        ],
+      ]);
+      await Promise.allSettled(
+        group.map((sub) =>
+          this.bot.telegram
+            .sendMessage(sub.chatId, text, { parse_mode: 'HTML', ...kb })
+            .catch((e) =>
+              this.logger.warn(
+                `Decision request failed for ${sub.chatId}: ${e?.message ?? e}`,
+              ),
             ),
-          ),
-      ),
-    );
+        ),
+      );
+    });
   }
 
   /** Rahbarlarga "Kechikaman" xabari — tasdiqlash/rad etish tugmalari bilan */
@@ -1447,22 +1450,28 @@ export class TelegramService implements OnModuleInit {
     department?: string | null;
     delayMinutes: number;
     reason: string;
+    /** sabab kodi (TRAFFIC…) — chat tilida yoziladi */
+    reasonCode?: string | null;
     comment?: string | null;
     shiftStart?: string | null;
   }): Promise<void> {
-    const text =
-      bt("b.94") +
+    const reasonOf = () => {
+      const k = `an.r.${n.reasonCode}`;
+      return n.reasonCode && hasBotKey(k) ? bt(k) : n.reason;
+    };
+    const text = () =>
+      bt('b.94') +
       `👤 <b>${esc(n.employeeName)}</b>${n.position ? ` — ${esc(n.position)}` : ''}\n` +
       (n.department ? `🏢 ${esc(n.department)}\n` : '') +
       (n.shiftStart
         ? bt('k.noticeDelayShift', { min: n.delayMinutes, shift: n.shiftStart })
         : bt('k.noticeDelay', { min: n.delayMinutes })) +
-      `📝 ${esc(n.reason)}${n.comment ? ` — «${esc(n.comment)}»` : ''}\n\n` +
-      bt("b.95");
-    await this.sendDecisionRequest(n.hospitalId, text, 'notice', n.id, {
-      ok: bt("b.96"),
-      no: bt("b.93"),
-    });
+      `📝 ${esc(reasonOf())}${n.comment ? ` — «${esc(n.comment)}»` : ''}\n\n` +
+      bt('b.95');
+    await this.sendDecisionRequest(n.hospitalId, text, 'notice', n.id, () => ({
+      ok: bt('b.96'),
+      no: bt('b.93'),
+    }));
   }
 
   getBotUsername(): string | null {
@@ -1473,10 +1482,11 @@ export class TelegramService implements OnModuleInit {
    * Xodimning shaxsiy chatiga xabar. Xodim botni bloklagan bo'lsa (403) —
    * eslatmalar o'chiriladi, keyingi daqiqalarda qayta urinilmaydi.
    */
-  async sendPersonal(chatId: string, html: string): Promise<boolean> {
+  async sendPersonal(chatId: string, html: BotMsg): Promise<boolean> {
     if (!this.bot) return false;
     try {
-      await this.bot.telegram.sendMessage(chatId, html, {
+      const text = await this.inChat(chatId, () => renderMsg(html));
+      await this.bot.telegram.sendMessage(chatId, text, {
         parse_mode: 'HTML',
         link_preview_options: { is_disabled: true },
       });
@@ -1524,7 +1534,7 @@ export class TelegramService implements OnModuleInit {
     const hour = Number(time.slice(0, 2));
     const night =
       opts.night ?? (action === 'CHECK_IN' && (hour >= 18 || hour < 5));
-    const html =
+    const html = () =>
       action === 'CHECK_IN'
         ? checkedInText({
             fullName: employee.fullName,
@@ -1553,8 +1563,7 @@ export class TelegramService implements OnModuleInit {
   ): Promise<boolean> {
     const chatId = this.personalChat(employee);
     if (!chatId) return false;
-    return this.sendPersonal(
-      chatId,
+    return this.sendPersonal(chatId, () =>
       checkinReminderText({ fullName: employee.fullName, ...info }),
     );
   }
@@ -1569,8 +1578,7 @@ export class TelegramService implements OnModuleInit {
   ): Promise<boolean> {
     const chatId = this.personalChat(employee);
     if (!chatId) return false;
-    return this.sendPersonal(
-      chatId,
+    return this.sendPersonal(chatId, () =>
       checkoutDueText({ fullName: employee.fullName, end }),
     );
   }
@@ -1578,7 +1586,7 @@ export class TelegramService implements OnModuleInit {
   /** Xodim menyusi: "Bugungi smenam" */
   private async buildMyToday(chatId: string): Promise<string> {
     const links = await this.access.personalLinksOf(chatId);
-    if (!links.length) return bt("b.97");
+    if (!links.length) return bt('b.97');
     const workDate = DateUtil.startOfDay(new Date());
     const hm = (d?: Date | null) =>
       d
@@ -1604,13 +1612,14 @@ export class TelegramService implements OnModuleInit {
       const shift = sch?.shift
         ? `${esc(sch.shift.name)} · <b>${sch.shift.startTime} – ${sch.shift.endTime}</b>`
         : sch && sch.status !== 'WORKING'
-          ? bt("b.98")
-          : bt("b.99");
+          ? bt('b.98')
+          : bt('b.99');
       const status = rec?.checkOut
-        ? `✅ Keldi ${hm(rec.checkIn)} · Ketdi ${hm(rec.checkOut)}`
+        ? bt('n.myDone', { in: hm(rec.checkIn), out: hm(rec.checkOut) })
         : rec?.checkIn
-          ? `🟢 Ishdasiz — keldi ${hm(rec.checkIn)}${rec.lateMinutes ? ` (${rec.lateMinutes} daq kechikish)` : ''}`
-          : '⏳ Hali check-in qilinmagan';
+          ? bt('n.myAtWork', { in: hm(rec.checkIn) }) +
+            (rec.lateMinutes ? bt('n.myLate', { min: rec.lateMinutes }) : '')
+          : bt('n.myNotYet');
       parts.push(
         `🏥 <b>${esc(l.hospital?.name ?? '—')}</b>\n📅 ${shift}\n${status}`,
       );
@@ -1657,7 +1666,7 @@ export class TelegramService implements OnModuleInit {
     const sub = await this.getSubscriberByChatId(this.chatIdFromCtx(ctx));
     if (sub?.hospitalId) return sub.hospitalId;
     // Xodim (shaxsiy ulanish) menyusini buzmaslik uchun klaviatura yuborilmaydi
-    await ctx.reply(bt("b.100"));
+    await ctx.reply(bt('b.100'));
     return null;
   }
 
@@ -1681,91 +1690,94 @@ export class TelegramService implements OnModuleInit {
       },
     });
     if (!subscribers.length) return;
+    await this.perLocale(subscribers, async (subscribers) => {
+      const checkTime =
+        action === 'CHECK_IN' ? attendance.checkIn : attendance.checkOut;
+      const timeStr = new Date(checkTime).toLocaleTimeString('uz-UZ', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: TZ,
+      });
 
-    const checkTime =
-      action === 'CHECK_IN' ? attendance.checkIn : attendance.checkOut;
-    const timeStr = new Date(checkTime).toLocaleTimeString('uz-UZ', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: TZ,
-    });
+      let emoji = '✅';
+      let actionText = bt('n.came');
+      let extra = '';
 
-    let emoji = '✅';
-    let actionText = 'KELDI';
-    let extra = '';
-
-    if (action === 'CHECK_IN') {
-      if (attendance.lateMinutes > 0) {
-        emoji = '⚠️';
-        extra = bt("b.101", { v1: formatMinutes(attendance.lateMinutes) });
-      }
-    } else {
-      emoji = '🚶';
-      actionText = 'KETDI';
-      if (attendance.earlyLeaveMin > 0) {
-        extra = bt("b.102", { v1: formatMinutes(attendance.earlyLeaveMin) });
-      } else if (attendance.overtimeMinutes > 0) {
-        extra = bt("b.103", { v1: formatMinutes(attendance.overtimeMinutes) });
-      }
-    }
-
-    const caption =
-      `${emoji} <b>${employee.fullName}</b> ${actionText}\n` +
-      bt("b.104", { timeStr }) +
-      bt("b.105", { v1: employee.hospital?.name || '—' }) +
-      bt("b.106", { v1: employee.department?.name || '—' }) +
-      bt("b.107", { v1: employee.position?.name || '—' }) +
-      extra;
-
-    // 1-ustuvorlik: terminal snapshot (real-time yuz rasmi)
-    // 2-ustuvorlik: DB dagi saqlab qo'yilgan rasm
-    let photoBuffer: Buffer | null = snapshotBuffer || null;
-    if (!photoBuffer && employee.photoUrl) {
-      const uploadDir = process.env.UPLOAD_DIR || './uploads';
-      const filename = (employee.photoUrl as string).replace(
-        /^\/uploads\//,
-        '',
-      );
-      const filePath = path.join(uploadDir, filename);
-      if (fs.existsSync(filePath)) {
-        try {
-          photoBuffer = fs.readFileSync(filePath);
-        } catch {
-          /* skip */
+      if (action === 'CHECK_IN') {
+        if (attendance.lateMinutes > 0) {
+          emoji = '⚠️';
+          extra = bt('b.101', { v1: formatMinutes(attendance.lateMinutes) });
+        }
+      } else {
+        emoji = '🚶';
+        actionText = bt('n.left');
+        if (attendance.earlyLeaveMin > 0) {
+          extra = bt('b.102', { v1: formatMinutes(attendance.earlyLeaveMin) });
+        } else if (attendance.overtimeMinutes > 0) {
+          extra = bt('b.103', {
+            v1: formatMinutes(attendance.overtimeMinutes),
+          });
         }
       }
-    }
 
-    const photoSource = photoBuffer
-      ? {
-          source: photoBuffer,
-          filename: snapshotBuffer ? 'snapshot.jpg' : 'photo.jpg',
-        }
-      : null;
+      const caption =
+        `${emoji} <b>${employee.fullName}</b> ${actionText}\n` +
+        bt('b.104', { timeStr }) +
+        bt('b.105', { v1: employee.hospital?.name || '—' }) +
+        bt('b.106', { v1: employee.department?.name || '—' }) +
+        bt('b.107', { v1: employee.position?.name || '—' }) +
+        extra;
 
-    // ⚡ Obunachilarga PARALLEL yuboriladi.
-    // Ilgari ketma-ket edi: har bir rasm yuklash 1-3 soniya, 5 obunachida
-    // oxirgisi 15 soniya kech olardi.
-    await Promise.allSettled(
-      subscribers.map(async (sub) => {
-        try {
-          if (photoSource) {
-            await this.bot.telegram.sendPhoto(sub.chatId, photoSource, {
-              caption,
-              parse_mode: 'HTML',
-            });
-          } else {
-            await this.bot.telegram.sendMessage(sub.chatId, caption, {
-              parse_mode: 'HTML',
-            });
+      // 1-ustuvorlik: terminal snapshot (real-time yuz rasmi)
+      // 2-ustuvorlik: DB dagi saqlab qo'yilgan rasm
+      let photoBuffer: Buffer | null = snapshotBuffer || null;
+      if (!photoBuffer && employee.photoUrl) {
+        const uploadDir = process.env.UPLOAD_DIR || './uploads';
+        const filename = (employee.photoUrl as string).replace(
+          /^\/uploads\//,
+          '',
+        );
+        const filePath = path.join(uploadDir, filename);
+        if (fs.existsSync(filePath)) {
+          try {
+            photoBuffer = fs.readFileSync(filePath);
+          } catch {
+            /* skip */
           }
-        } catch (e) {
-          this.logger.warn(
-            `Failed to send to ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
-          );
         }
-      }),
-    );
+      }
+
+      const photoSource = photoBuffer
+        ? {
+            source: photoBuffer,
+            filename: snapshotBuffer ? 'snapshot.jpg' : 'photo.jpg',
+          }
+        : null;
+
+      // ⚡ Obunachilarga PARALLEL yuboriladi.
+      // Ilgari ketma-ket edi: har bir rasm yuklash 1-3 soniya, 5 obunachida
+      // oxirgisi 15 soniya kech olardi.
+      await Promise.allSettled(
+        subscribers.map(async (sub) => {
+          try {
+            if (photoSource) {
+              await this.bot.telegram.sendPhoto(sub.chatId, photoSource, {
+                caption,
+                parse_mode: 'HTML',
+              });
+            } else {
+              await this.bot.telegram.sendMessage(sub.chatId, caption, {
+                parse_mode: 'HTML',
+              });
+            }
+          } catch (e) {
+            this.logger.warn(
+              `Failed to send to ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
+            );
+          }
+        }),
+      );
+    });
   }
 
   // ──────────────────────────────────────────
@@ -1797,190 +1809,198 @@ export class TelegramService implements OnModuleInit {
       },
     });
     if (!subscribers.length) return;
+    await this.perLocale(subscribers, async (subscribers) => {
+      // Kasalxona GPS ni olish (masofa hisoblash uchun)
+      const hospital = await this.prisma.hospital.findUnique({
+        where: { id: employee.hospitalId },
+        select: { gpsLat: true, gpsLng: true, name: true },
+      });
 
-    // Kasalxona GPS ni olish (masofa hisoblash uchun)
-    const hospital = await this.prisma.hospital.findUnique({
-      where: { id: employee.hospitalId },
-      select: { gpsLat: true, gpsLng: true, name: true },
-    });
+      const isCheckIn = action === 'CHECK_IN';
+      const checkTime = isCheckIn ? attendance.checkIn : attendance.checkOut;
+      const timeStr = new Date(checkTime).toLocaleTimeString('uz-UZ', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: TZ,
+      });
 
-    const isCheckIn = action === 'CHECK_IN';
-    const checkTime = isCheckIn ? attendance.checkIn : attendance.checkOut;
-    const timeStr = new Date(checkTime).toLocaleTimeString('uz-UZ', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: TZ,
-    });
+      const emoji = isCheckIn
+        ? attendance.lateMinutes > 0
+          ? '⚠️'
+          : '✅'
+        : '🚶';
+      const actionText = isCheckIn ? bt('b.108') : bt('b.109');
 
-    const emoji = isCheckIn ? (attendance.lateMinutes > 0 ? '⚠️' : '✅') : '🚶';
-    const actionText = isCheckIn ? bt("b.108") : bt("b.109");
+      let extra = '';
+      if (isCheckIn && attendance.lateMinutes > 0) {
+        extra = bt('b.101', { v1: formatMinutes(attendance.lateMinutes) });
+      } else if (!isCheckIn && attendance.earlyLeaveMin > 0) {
+        extra = bt('b.102', { v1: formatMinutes(attendance.earlyLeaveMin) });
+      }
+      if (isCheckIn && attendance.faceCheckPending) {
+        extra += bt('b.110');
+      }
 
-    let extra = '';
-    if (isCheckIn && attendance.lateMinutes > 0) {
-      extra = bt("b.101", { v1: formatMinutes(attendance.lateMinutes) });
-    } else if (!isCheckIn && attendance.earlyLeaveMin > 0) {
-      extra = bt("b.102", { v1: formatMinutes(attendance.earlyLeaveMin) });
-    }
-    if (isCheckIn && attendance.faceCheckPending) {
-      extra += bt("b.110");
-    }
+      // GPS — check-in uchun gpsLat/gpsLng, check-out uchun checkOutGps*
+      const lat = isCheckIn
+        ? (attendance.gpsLat ?? null)
+        : (attendance.checkOutGpsLat ?? null);
+      const lng = isCheckIn
+        ? (attendance.gpsLng ?? null)
+        : (attendance.checkOutGpsLng ?? null);
+      const accuracy = isCheckIn
+        ? attendance.gpsAccuracy
+        : attendance.checkOutGpsAccuracy;
 
-    // GPS — check-in uchun gpsLat/gpsLng, check-out uchun checkOutGps*
-    const lat = isCheckIn
-      ? (attendance.gpsLat ?? null)
-      : (attendance.checkOutGpsLat ?? null);
-    const lng = isCheckIn
-      ? (attendance.gpsLng ?? null)
-      : (attendance.checkOutGpsLng ?? null);
-    const accuracy = isCheckIn
-      ? attendance.gpsAccuracy
-      : attendance.checkOutGpsAccuracy;
+      // Ish joyi bilan masofa (kasalxona GPS o'rnatilgan bo'lsa)
+      let distanceLine = '';
+      if (lat && lng && hospital?.gpsLat && hospital?.gpsLng) {
+        const meters = haversineMeters(
+          lat,
+          lng,
+          hospital.gpsLat,
+          hospital.gpsLng,
+        );
+        const dist =
+          meters < 1000
+            ? `${Math.round(meters)} m`
+            : `${(meters / 1000).toFixed(1)} km`;
+        const inZone = meters <= 250; // 250m tolerance
+        distanceLine = bt('b.111', { v1: inZone ? '🟢' : '🔴', dist });
+      }
 
-    // Ish joyi bilan masofa (kasalxona GPS o'rnatilgan bo'lsa)
-    let distanceLine = '';
-    if (lat && lng && hospital?.gpsLat && hospital?.gpsLng) {
-      const meters = haversineMeters(
-        lat,
-        lng,
-        hospital.gpsLat,
-        hospital.gpsLng,
-      );
-      const dist =
-        meters < 1000
-          ? `${Math.round(meters)} m`
-          : `${(meters / 1000).toFixed(1)} km`;
-      const inZone = meters <= 250; // 250m tolerance
-      distanceLine = bt("b.111", { v1: inZone ? '🟢' : '🔴', dist });
-    }
-
-    // Yandex Maps havolasi
-    const gpsLine =
-      lat && lng
-        ? bt("b.112", { v1: yandexMapLink(lat, lng) })
+      // Yandex Maps havolasi
+      const gpsLine =
+        lat && lng ? bt('b.112', { v1: yandexMapLink(lat, lng) }) : '';
+      const accuracyLine = accuracy
+        ? bt('b.113', { v1: Math.round(accuracy) })
         : '';
-    const accuracyLine = accuracy
-      ? bt("b.113", { v1: Math.round(accuracy) })
-      : '';
 
-    const caption =
-      `${emoji} <b>${employee.fullName}</b> ${actionText}\n` +
-      bt("b.104", { timeStr }) +
-      bt("b.114", { v1: employee.hospital?.name || hospital?.name || '—' }) +
-      bt("b.106", { v1: employee.department?.name || '—' }) +
-      bt("b.107", { v1: employee.position?.name || '—' }) +
-      extra +
-      distanceLine +
-      gpsLine +
-      accuracyLine;
+      const caption =
+        `${emoji} <b>${employee.fullName}</b> ${actionText}\n` +
+        bt('b.104', { timeStr }) +
+        bt('b.114', { v1: employee.hospital?.name || hospital?.name || '—' }) +
+        bt('b.106', { v1: employee.department?.name || '—' }) +
+        bt('b.107', { v1: employee.position?.name || '—' }) +
+        extra +
+        distanceLine +
+        gpsLine +
+        accuracyLine;
 
-    // Selfie buffer
-    let photoBuffer: Buffer | null = selfieBuffer || null;
+      // Selfie buffer
+      let photoBuffer: Buffer | null = selfieBuffer || null;
 
-    // Selfie buffer kelmasa — saqlangan fayldan o'qiymiz
-    if (!photoBuffer) {
-      const storedUrl = isCheckIn
-        ? attendance.selfieUrl
-        : (attendance.checkOutSelfieUrl ?? attendance.selfieUrl);
-      if (storedUrl) {
-        const uploadDir = process.env.UPLOAD_DIR || './uploads';
-        const filename = (storedUrl as string).replace(/^\/uploads\//, '');
-        const filePath = path.join(uploadDir, filename);
-        if (fs.existsSync(filePath)) {
-          try {
-            photoBuffer = fs.readFileSync(filePath);
-          } catch {
-            /* skip */
+      // Selfie buffer kelmasa — saqlangan fayldan o'qiymiz
+      if (!photoBuffer) {
+        const storedUrl = isCheckIn
+          ? attendance.selfieUrl
+          : (attendance.checkOutSelfieUrl ?? attendance.selfieUrl);
+        if (storedUrl) {
+          const uploadDir = process.env.UPLOAD_DIR || './uploads';
+          const filename = (storedUrl as string).replace(/^\/uploads\//, '');
+          const filePath = path.join(uploadDir, filename);
+          if (fs.existsSync(filePath)) {
+            try {
+              photoBuffer = fs.readFileSync(filePath);
+            } catch {
+              /* skip */
+            }
           }
-        }
-      } else if (employee.photoUrl) {
-        const uploadDir = process.env.UPLOAD_DIR || './uploads';
-        const filename = (employee.photoUrl as string).replace(
-          /^\/uploads\//,
-          '',
-        );
-        const filePath = path.join(uploadDir, filename);
-        if (fs.existsSync(filePath)) {
-          try {
-            photoBuffer = fs.readFileSync(filePath);
-          } catch {
-            /* skip */
+        } else if (employee.photoUrl) {
+          const uploadDir = process.env.UPLOAD_DIR || './uploads';
+          const filename = (employee.photoUrl as string).replace(
+            /^\/uploads\//,
+            '',
+          );
+          const filePath = path.join(uploadDir, filename);
+          if (fs.existsSync(filePath)) {
+            try {
+              photoBuffer = fs.readFileSync(filePath);
+            } catch {
+              /* skip */
+            }
           }
         }
       }
-    }
 
-    // Yandex Static Maps rasmi (GPS bor bo'lsa)
-    let mapBuffer: Buffer | null = null;
-    if (lat && lng) {
-      mapBuffer = await fetchImageBuffer(
-        yandexStaticMapUrl(lat, lng, isCheckIn ? 'gn' : 'rd'),
-      ).catch(() => null);
-    }
+      // Yandex Static Maps rasmi (GPS bor bo'lsa)
+      let mapBuffer: Buffer | null = null;
+      if (lat && lng) {
+        mapBuffer = await fetchImageBuffer(
+          yandexStaticMapUrl(lat, lng, isCheckIn ? 'gn' : 'rd'),
+        ).catch(() => null);
+      }
 
-    for (const sub of subscribers) {
-      try {
-        // 1. Selfie + matn
-        if (photoBuffer) {
-          await this.bot.telegram.sendPhoto(
-            sub.chatId,
-            { source: photoBuffer, filename: 'selfie.jpg' },
-            { caption, parse_mode: 'HTML' },
-          );
-        } else {
-          await this.bot.telegram.sendMessage(sub.chatId, caption, {
-            parse_mode: 'HTML',
-          });
-        }
-
-        // 2. Yandex Maps static xarita rasmi
-        if (mapBuffer) {
-          await this.bot.telegram.sendPhoto(
-            sub.chatId,
-            { source: mapBuffer, filename: 'location.jpg' },
-            {
-              caption: bt("b.115", { v1: isCheckIn ? 'Kelish' : 'Ketish' }),
+      for (const sub of subscribers) {
+        try {
+          // 1. Selfie + matn
+          if (photoBuffer) {
+            await this.bot.telegram.sendPhoto(
+              sub.chatId,
+              { source: photoBuffer, filename: 'selfie.jpg' },
+              { caption, parse_mode: 'HTML' },
+            );
+          } else {
+            await this.bot.telegram.sendMessage(sub.chatId, caption, {
               parse_mode: 'HTML',
-            },
+            });
+          }
+
+          // 2. Yandex Maps static xarita rasmi
+          if (mapBuffer) {
+            await this.bot.telegram.sendPhoto(
+              sub.chatId,
+              { source: mapBuffer, filename: 'location.jpg' },
+              {
+                caption: bt('b.115', {
+                  v1: isCheckIn ? bt('n.arrive') : bt('n.depart'),
+                }),
+                parse_mode: 'HTML',
+              },
+            );
+          } else if (lat && lng) {
+            // Static map yuklab bo'lmasa — Telegram native location
+            await this.bot.telegram.sendLocation(sub.chatId, lat, lng);
+          }
+        } catch (e) {
+          this.logger.warn(
+            `notifyMobileCheckin failed to ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
           );
-        } else if (lat && lng) {
-          // Static map yuklab bo'lmasa — Telegram native location
-          await this.bot.telegram.sendLocation(sub.chatId, lat, lng);
         }
-      } catch (e) {
-        this.logger.warn(
-          `notifyMobileCheckin failed to ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
-        );
       }
-    }
+    });
   }
 
   // ──────────────────────────────────────────
   // BROADCAST
   // ──────────────────────────────────────────
-  async broadcast(message: string) {
+  async broadcast(message: BotMsg) {
     if (!this.bot) return;
     const subscribers = await this.prisma.telegramSubscription.findMany({
       where: { ...NOT_BLOCKED_HOSPITAL_SUBSCRIPTION, isActive: true },
     });
-    for (const sub of subscribers) {
-      try {
-        await this.bot.telegram.sendMessage(sub.chatId, message, {
-          parse_mode: 'HTML',
-        });
-      } catch {
-        this.logger.warn(`Broadcast failed to ${sub.chatId}`);
+    await this.perLocale(subscribers, async (subscribers) => {
+      for (const sub of subscribers) {
+        try {
+          await this.bot.telegram.sendMessage(sub.chatId, renderMsg(message), {
+            parse_mode: 'HTML',
+          });
+        } catch {
+          this.logger.warn(`Broadcast failed to ${sub.chatId}`);
+        }
       }
-    }
+    });
   }
 
-  async sendToChat(chatId: string, message: string) {
+  async sendToChat(chatId: string, message: BotMsg) {
     if (!this.bot) return;
-    await this.bot.telegram.sendMessage(chatId, message, {
+    const text = await this.inChat(chatId, () => renderMsg(message));
+    await this.bot.telegram.sendMessage(chatId, text, {
       parse_mode: 'HTML',
     });
   }
 
-  async broadcastToHospital(hospitalId: string, message: string) {
+  async broadcastToHospital(hospitalId: string, message: BotMsg) {
     if (!this.bot) return;
     // Faqat shu shifoxonaga ulangan chatlar — ulanmagan (hospitalId=null)
     // chatlarga shifoxona ma'lumoti yuborilmaydi.
@@ -1991,15 +2011,17 @@ export class TelegramService implements OnModuleInit {
         hospitalId,
       },
     });
-    for (const sub of subscribers) {
-      try {
-        await this.bot.telegram.sendMessage(sub.chatId, message, {
-          parse_mode: 'HTML',
-        });
-      } catch {
-        this.logger.warn(`broadcastToHospital failed to ${sub.chatId}`);
+    await this.perLocale(subscribers, async (subscribers) => {
+      for (const sub of subscribers) {
+        try {
+          await this.bot.telegram.sendMessage(sub.chatId, renderMsg(message), {
+            parse_mode: 'HTML',
+          });
+        } catch {
+          this.logger.warn(`broadcastToHospital failed to ${sub.chatId}`);
+        }
       }
-    }
+    });
   }
 
   // ──────────────────────────────────────────
@@ -2064,12 +2086,12 @@ export class TelegramService implements OnModuleInit {
     }
 
     const text =
-      bt("b.116") +
-      bt("b.117", { dateLabel, timeLabel }) +
-      bt("b.118", { totalScheduled }) +
-      bt("b.119", { cameCount }) +
-      bt("b.120", { v1: Math.max(0, notCameCount) }) +
-      bt("b.121", { lateCount });
+      bt('b.116') +
+      bt('b.117', { dateLabel, timeLabel }) +
+      bt('b.118', { totalScheduled }) +
+      bt('b.119', { cameCount }) +
+      bt('b.120', { v1: Math.max(0, notCameCount) }) +
+      bt('b.121', { lateCount });
 
     return { text, keyboard: todayDetailKeyboard() };
   }
@@ -2106,7 +2128,7 @@ export class TelegramService implements OnModuleInit {
         : records;
 
     if (!came.length) {
-      return bt("b.122", { dateLabel });
+      return bt('b.122', { dateLabel });
     }
 
     const list = came
@@ -2118,7 +2140,7 @@ export class TelegramService implements OnModuleInit {
           timeZone: TZ,
         });
         const lateMinutes = unexcusedLate(r);
-        const late = lateMinutes > 0 ? bt("b.123", { lateMinutes }) : '';
+        const late = lateMinutes > 0 ? bt('b.123', { lateMinutes }) : '';
         return `${i + 1}. <b>${r.employee.fullName}</b> — ${time}${late}`;
       })
       .join('\n');
@@ -2128,7 +2150,7 @@ export class TelegramService implements OnModuleInit {
         ? `\n\n<i>...va yana ${came.length - MAX_LIST} ta</i>`
         : '';
 
-    return bt("b.124", { dateLabel, length: came.length, list, tail });
+    return bt('b.124', { dateLabel, length: came.length, list, tail });
   }
 
   /**
@@ -2148,7 +2170,7 @@ export class TelegramService implements OnModuleInit {
     });
 
     if (!schedules.length) {
-      return bt("b.125", { dateLabel });
+      return bt('b.125', { dateLabel });
     }
 
     const attWhere: any = { workDate: todayStart, checkIn: { not: null } };
@@ -2163,7 +2185,7 @@ export class TelegramService implements OnModuleInit {
     const notYet = schedules.filter((s) => !checkedInIds.has(s.employeeId));
 
     if (!notYet.length) {
-      return bt("b.126", { dateLabel, length: schedules.length });
+      return bt('b.126', { dateLabel, length: schedules.length });
     }
 
     const list = notYet
@@ -2180,10 +2202,10 @@ export class TelegramService implements OnModuleInit {
         : '';
 
     return (
-      bt("b.127", { dateLabel }) +
-      bt("b.128", { timeLabel }) +
+      bt('b.127', { dateLabel }) +
+      bt('b.128', { timeLabel }) +
       `${list}${tail}\n\n` +
-      bt("b.129", { length: notYet.length, length1: schedules.length })
+      bt('b.129', { length: notYet.length, length1: schedules.length })
     );
   }
 
@@ -2212,7 +2234,7 @@ export class TelegramService implements OnModuleInit {
     });
 
     if (!raw.length) {
-      return bt("b.130");
+      return bt('b.130');
     }
 
     // Hodim bo'yicha guruhlash
@@ -2249,7 +2271,7 @@ export class TelegramService implements OnModuleInit {
       .sort((a, b) => b.lateMin - a.lateMin)
       .slice(0, 20);
     if (!sorted.length) {
-      return bt("b.130");
+      return bt('b.130');
     }
     const weekLabel = weekStart.toLocaleDateString('uz-UZ', {
       day: '2-digit',
@@ -2260,14 +2282,14 @@ export class TelegramService implements OnModuleInit {
     const list = sorted
       .map((s, i) => {
         const parts: string[] = [];
-        if (s.lateMin > 0) parts.push(bt("b.131", { lateMin: s.lateMin }));
-        if (s.earlyMin > 0) parts.push(bt("b.132", { earlyMin: s.earlyMin }));
-        if (s.absent > 0) parts.push(bt("b.133", { absent: s.absent }));
+        if (s.lateMin > 0) parts.push(bt('b.131', { lateMin: s.lateMin }));
+        if (s.earlyMin > 0) parts.push(bt('b.132', { earlyMin: s.earlyMin }));
+        if (s.absent > 0) parts.push(bt('b.133', { absent: s.absent }));
         return `${i + 1}. <b>${s.name}</b> (${s.dept})\n   ${parts.join(' | ')}`;
       })
       .join('\n\n');
 
-    return bt("b.134", { weekLabel, list });
+    return bt('b.134', { weekLabel, list });
   }
 
   private async buildMonthlyReport(
@@ -2285,8 +2307,7 @@ export class TelegramService implements OnModuleInit {
       take: 30,
     });
 
-    if (!payrolls.length)
-      return bt("b.135", { month, year });
+    if (!payrolls.length) return bt('b.135', { month, year });
 
     const totalNet = payrolls.reduce((s, p) => s + Number(p.netSalary), 0);
     const totalDeductions = payrolls.reduce(
@@ -2299,10 +2320,10 @@ export class TelegramService implements OnModuleInit {
     );
 
     return (
-      bt("b.136", { month, year }) +
-      bt("b.137", { length: payrolls.length }) +
-      bt("b.138", { v1: Math.round(totalNet).toLocaleString() }) +
-      bt("b.139", { v1: Math.round(totalDeductions).toLocaleString() }) +
+      bt('b.136', { month, year }) +
+      bt('b.137', { length: payrolls.length }) +
+      bt('b.138', { v1: Math.round(totalNet).toLocaleString() }) +
+      bt('b.139', { v1: Math.round(totalDeductions).toLocaleString() }) +
       `<i>Batafsil ma'lumot uchun tizimga kiring</i>`
     );
   }
@@ -2363,49 +2384,50 @@ export class TelegramService implements OnModuleInit {
       },
     });
     if (!subscribers.length) return;
+    await this.perLocale(subscribers, async (subscribers) => {
+      const dist =
+        distanceMeters < 1000
+          ? `${Math.round(distanceMeters)} m`
+          : `${(distanceMeters / 1000).toFixed(1)} km`;
 
-    const dist =
-      distanceMeters < 1000
-        ? `${Math.round(distanceMeters)} m`
-        : `${(distanceMeters / 1000).toFixed(1)} km`;
+      const timeStr = new Date().toLocaleTimeString('uz-UZ', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: TZ,
+      });
 
-    const timeStr = new Date().toLocaleTimeString('uz-UZ', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: TZ,
-    });
+      const caption =
+        bt('b.140', { fullName: employee.fullName }) +
+        bt('b.141', { dist }) +
+        bt('b.104', { timeStr }) +
+        bt('b.106', { v1: employee.department?.name || '—' }) +
+        bt('b.142', { v1: employee.position?.name || '—' }) +
+        bt('b.143', { v1: yandexMapLink(lat, lng) });
 
-    const caption =
-      bt("b.140", { fullName: employee.fullName }) +
-      bt("b.141", { dist }) +
-      bt("b.104", { timeStr }) +
-      bt("b.106", { v1: employee.department?.name || '—' }) +
-      bt("b.142", { v1: employee.position?.name || '—' }) +
-      bt("b.143", { v1: yandexMapLink(lat, lng) });
+      const mapUrl = yandexStaticMapUrl(lat, lng, 'rd');
 
-    const mapUrl = yandexStaticMapUrl(lat, lng, 'rd');
-
-    await Promise.allSettled(
-      subscribers.map(async (sub) => {
-        try {
-          await this.bot.telegram.sendPhoto(sub.chatId, mapUrl, {
-            caption,
-            parse_mode: 'HTML',
-          });
-        } catch {
-          // Statik xarita yuklanmasa — hech bo'lmasa matnli xabar boradi
+      await Promise.allSettled(
+        subscribers.map(async (sub) => {
           try {
-            await this.bot.telegram.sendMessage(sub.chatId, caption, {
+            await this.bot.telegram.sendPhoto(sub.chatId, mapUrl, {
+              caption,
               parse_mode: 'HTML',
             });
-          } catch (e2) {
-            this.logger.warn(
-              `Geofence alert failed for ${sub.chatId}: ${e2 instanceof Error ? e2.message : String(e2)}`,
-            );
+          } catch {
+            // Statik xarita yuklanmasa — hech bo'lmasa matnli xabar boradi
+            try {
+              await this.bot.telegram.sendMessage(sub.chatId, caption, {
+                parse_mode: 'HTML',
+              });
+            } catch (e2) {
+              this.logger.warn(
+                `Geofence alert failed for ${sub.chatId}: ${e2 instanceof Error ? e2.message : String(e2)}`,
+              );
+            }
           }
-        }
-      }),
-    );
+        }),
+      );
+    });
   }
 
   /** Soxta joylashuv (Fake GPS) — muassasa Telegram obunachilariga matnli xabar */
@@ -2427,38 +2449,39 @@ export class TelegramService implements OnModuleInit {
       },
     });
     if (!subscribers.length) return;
+    await this.perLocale(subscribers, async (subscribers) => {
+      const esc = (v: string) =>
+        v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const timeStr = new Date().toLocaleTimeString('uz-UZ', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: TZ,
+      });
+      const where =
+        context === 'CHECK_IN'
+          ? bt('b.144')
+          : context === 'CHECK_OUT'
+            ? bt('b.145')
+            : bt('b.146');
+      const text =
+        bt('b.147', { v1: esc(employee.fullName || 'Xodim') }) +
+        bt('b.148', { where }) +
+        bt('b.104', { timeStr }) +
+        bt('b.106', { v1: esc(employee.department?.name || '—') }) +
+        bt('b.107', { v1: esc(employee.position?.name || '—') });
 
-    const esc = (v: string) =>
-      v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const timeStr = new Date().toLocaleTimeString('uz-UZ', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: TZ,
-    });
-    const where =
-      context === 'CHECK_IN'
-        ? bt("b.144")
-        : context === 'CHECK_OUT'
-          ? bt("b.145")
-          : bt("b.146");
-    const text =
-      bt("b.147", { v1: esc(employee.fullName || 'Xodim') }) +
-      bt("b.148", { where }) +
-      bt("b.104", { timeStr }) +
-      bt("b.106", { v1: esc(employee.department?.name || '—') }) +
-      bt("b.107", { v1: esc(employee.position?.name || '—') });
-
-    await Promise.allSettled(
-      subscribers.map((sub) =>
-        this.bot.telegram
-          .sendMessage(sub.chatId, text, { parse_mode: 'HTML' })
-          .catch((e) =>
-            this.logger.warn(
-              `Mock-location alert failed for ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
+      await Promise.allSettled(
+        subscribers.map((sub) =>
+          this.bot.telegram
+            .sendMessage(sub.chatId, text, { parse_mode: 'HTML' })
+            .catch((e) =>
+              this.logger.warn(
+                `Mock-location alert failed for ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
+              ),
             ),
-          ),
-      ),
-    );
+        ),
+      );
+    });
   }
 
   // ──────────────────────────────────────────
@@ -2486,29 +2509,34 @@ export class TelegramService implements OnModuleInit {
       },
     });
     if (!subscribers.length) return;
+    await this.perLocale(subscribers, async (subscribers) => {
+      const debtStr = debtInfo.totalDebt.toLocaleString('uz-UZ') + bt('b.149');
 
-    const debtStr = debtInfo.totalDebt.toLocaleString('uz-UZ') + bt("b.149");
+      const message =
+        bt('b.150') +
+        bt('b.151', { name: hospital.name }) +
+        bt('b.152', { v1: debtInfo.consecutiveUnpaidMonths }) +
+        bt('b.153', { debtStr }) +
+        bt('b.154');
 
-    const message =
-      bt("b.150") +
-      bt("b.151", { name: hospital.name }) +
-      bt("b.152", { v1: debtInfo.consecutiveUnpaidMonths }) +
-      bt("b.153", { debtStr }) +
-      bt("b.154");
-
-    await Promise.allSettled(
-      subscribers.map(async (sub) => {
-        try {
-          await this.bot.telegram.sendMessage(sub.chatId, message, {
-            parse_mode: 'HTML',
-          });
-        } catch (e) {
-          this.logger.warn(
-            `Payment reminder failed for ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
-          );
-        }
-      }),
-    );
+      await Promise.allSettled(
+        subscribers.map(async (sub) => {
+          try {
+            await this.bot.telegram.sendMessage(
+              sub.chatId,
+              renderMsg(message),
+              {
+                parse_mode: 'HTML',
+              },
+            );
+          } catch (e) {
+            this.logger.warn(
+              `Payment reminder failed for ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
+            );
+          }
+        }),
+      );
+    });
   }
 
   // ──────────────────────────────────────────
@@ -2540,15 +2568,16 @@ export class TelegramService implements OnModuleInit {
       timeZone: TZ,
     });
 
-    const LEAVE_LABELS: Record<string, string> = {
-      VACATION: bt("b.155"),
-      SICK: bt("b.156"),
-      PERSONAL: bt("b.157"),
-      MATERNITY: bt("b.158"),
-      UNPAID: bt("b.159"),
-    };
-
-    const typeLabel = LEAVE_LABELS[leave.type] ?? leave.type;
+    const typeLabelOf = (): string =>
+      (
+        ({
+          VACATION: bt('b.155'),
+          SICK: bt('b.156'),
+          PERSONAL: bt('b.157'),
+          MATERNITY: bt('b.158'),
+          UNPAID: bt('b.159'),
+        }) as Record<string, string>
+      )[leave.type] ?? leave.type;
 
     if (action === 'CREATED') {
       // Direktorga xabar — PENDING so'rov keldi
@@ -2561,41 +2590,58 @@ export class TelegramService implements OnModuleInit {
       });
       if (!subscribers.length) return;
 
-      const emoji =
-        leave.type === 'SICK' ? '🤒' : leave.type === 'MATERNITY' ? '🤱' : '🏖';
-      const message =
-        `${emoji} <b>Ta'til so'rovi</b>\n\n` +
-        bt("b.160", { v1: employee?.fullName || '—' }) +
-        bt("b.106", { v1: employee?.department?.name || '—' }) +
-        bt("b.161", { typeLabel }) +
-        bt("b.162", { startStr, endStr, daysCount: leave.daysCount }) +
-        (leave.reason ? bt("b.163", { reason: leave.reason }) : '') +
-        bt("b.164");
+      await this.perLocale(subscribers, async (subscribers) => {
+        const typeLabel = typeLabelOf();
+        const emoji =
+          leave.type === 'SICK'
+            ? '🤒'
+            : leave.type === 'MATERNITY'
+              ? '🤱'
+              : '🏖';
+        const message =
+          bt('n.leaveReq', { emoji }) +
+          bt('b.160', { v1: employee?.fullName || '—' }) +
+          bt('b.106', { v1: employee?.department?.name || '—' }) +
+          bt('b.161', { typeLabel }) +
+          bt('b.162', { startStr, endStr, daysCount: leave.daysCount }) +
+          (leave.reason ? bt('b.163', { reason: leave.reason }) : '') +
+          bt('b.164');
 
-      for (const sub of subscribers) {
-        try {
-          await this.bot.telegram.sendMessage(sub.chatId, message, {
-            parse_mode: 'HTML',
-          });
-        } catch (e) {
-          this.logger.warn(
-            `Leave notify failed to ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
-          );
+        for (const sub of subscribers) {
+          try {
+            await this.bot.telegram.sendMessage(
+              sub.chatId,
+              renderMsg(message),
+              {
+                parse_mode: 'HTML',
+              },
+            );
+          } catch (e) {
+            this.logger.warn(
+              `Leave notify failed to ${sub.chatId}: ${e instanceof Error ? e.message : String(e)}`,
+            );
+          }
         }
-      }
+      });
     } else {
       // Xodimga shaxsiy xabar — agar telegramChatId bo'lsa
       if (!employee?.telegramChatId) return;
 
       const isApproved = action === 'APPROVED';
       const emoji = isApproved ? '✅' : '❌';
-      const statusText = isApproved ? 'TASDIQLANDI' : bt("b.165");
-
-      const message =
-        `${emoji} <b>Ta'til so'rovingiz ${statusText}</b>\n\n` +
-        bt("b.161", { typeLabel }) +
-        bt("b.162", { startStr, endStr, daysCount: leave.daysCount }) +
-        (leave.reviewNote ? bt("b.166", { reviewNote: leave.reviewNote }) : '');
+      const message = await this.inChat(
+        employee.telegramChatId,
+        () =>
+          bt('n.leaveDecided', {
+            emoji,
+            status: isApproved ? bt('n.approved') : bt('b.165'),
+          }) +
+          bt('b.161', { typeLabel: typeLabelOf() }) +
+          bt('b.162', { startStr, endStr, daysCount: leave.daysCount }) +
+          (leave.reviewNote
+            ? bt('b.166', { reviewNote: leave.reviewNote })
+            : ''),
+      );
 
       try {
         await this.bot.telegram.sendMessage(employee.telegramChatId, message, {
@@ -2630,20 +2676,30 @@ export class TelegramService implements OnModuleInit {
       },
     });
     if (!subscribers.length) return;
+    await this.perLocale(subscribers, async (subscribers) => {
+      const escapeHtml = (value: string) =>
+        value
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      const message = isOnline
+        ? bt('b.167', {
+            v1: escapeHtml(hospitalName),
+            v2: escapeHtml(terminalName),
+          })
+        : bt('b.168', {
+            v1: escapeHtml(hospitalName),
+            v2: escapeHtml(terminalName),
+          });
 
-    const escapeHtml = (value: string) =>
-      value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const message = isOnline
-      ? bt("b.167", { v1: escapeHtml(hospitalName), v2: escapeHtml(terminalName) })
-      : bt("b.168", { v1: escapeHtml(hospitalName), v2: escapeHtml(terminalName) });
-
-    await Promise.allSettled(
-      subscribers.map((sub) =>
-        this.bot!.telegram.sendMessage(sub.chatId, message, {
-          parse_mode: 'HTML',
-        }),
-      ),
-    );
+      await Promise.allSettled(
+        subscribers.map((sub) =>
+          this.bot!.telegram.sendMessage(sub.chatId, renderMsg(message), {
+            parse_mode: 'HTML',
+          }),
+        ),
+      );
+    });
   }
 
   async notifyMissedCheckout(
@@ -2662,25 +2718,29 @@ export class TelegramService implements OnModuleInit {
       },
     });
     if (!subscribers.length) return;
+    await this.perLocale(subscribers, async (subscribers) => {
+      const escapeHtml = (value: string) =>
+        value
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      const time = expectedCheckOut.toLocaleTimeString('uz-UZ', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: TZ,
+      });
+      const message =
+        bt('b.169') +
+        bt('b.170', { v1: escapeHtml(employeeName) }) +
+        bt('b.171', { time });
 
-    const escapeHtml = (value: string) =>
-      value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const time = expectedCheckOut.toLocaleTimeString('uz-UZ', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: TZ,
+      await Promise.allSettled(
+        subscribers.map((sub) =>
+          this.bot!.telegram.sendMessage(sub.chatId, renderMsg(message), {
+            parse_mode: 'HTML',
+          }),
+        ),
+      );
     });
-    const message =
-      bt("b.169") +
-      bt("b.170", { v1: escapeHtml(employeeName) }) +
-      bt("b.171", { time });
-
-    await Promise.allSettled(
-      subscribers.map((sub) =>
-        this.bot!.telegram.sendMessage(sub.chatId, message, {
-          parse_mode: 'HTML',
-        }),
-      ),
-    );
   }
 }

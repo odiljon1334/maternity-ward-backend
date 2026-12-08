@@ -3,6 +3,7 @@ import { CronLock } from '../common/utils/cron-lock';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { TelegramService } from '../telegram/telegram.service';
+import { bt } from '../telegram/i18n';
 import { NOT_BLOCKED_HOSPITAL_SUBSCRIPTION } from '../common/utils/hospital-access.util';
 
 @Injectable()
@@ -50,11 +51,7 @@ export class BirthdayService {
 
       // 1. Xodimga shaxsiy tabrik
       if (emp.telegramChatId) {
-        const empMsg =
-          `🎂 <b>Tug'ilgan kuningiz bilan!</b>\n\n` +
-          `Hurmatli <b>${emp.fullName}</b>,\n` +
-          `Sizni ${age} yoshingiz bilan qutlaymiz! 🎉\n\n` +
-          `Sizga mustahkam sog'liq, baxt va muvaffaqiyat tilaymiz! 🌟`;
+        const empMsg = () => bt('bd.emp', { name: emp.fullName, age });
 
         try {
           await this.telegram.sendToChat(emp.telegramChatId, empMsg);
@@ -80,12 +77,12 @@ export class BirthdayService {
         select: { name: true },
       });
 
-      const dirMsg =
-        `🎂 <b>Bugun xodimning tug'ilgan kuni!</b>\n\n` +
-        `👤 <b>${emp.fullName}</b>\n` +
-        `🎂 Yosh: <b>${age}</b>\n` +
-        `🏥 Kasalxona: ${hospital?.name || '—'}\n\n` +
-        `Tabrikni unutmang! 🎉`;
+      const dirMsg = () =>
+        bt('bd.dir', {
+          name: emp.fullName,
+          age,
+          hospital: hospital?.name || '—',
+        });
 
       for (const sub of subs) {
         try {

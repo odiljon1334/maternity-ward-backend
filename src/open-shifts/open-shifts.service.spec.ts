@@ -3,6 +3,13 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { OpenShiftsService } from './open-shifts.service';
+import { renderMsg, type BotMsg } from '../telegram/i18n';
+
+// Telegram matni endi funksiya bo'lishi mumkin — chizib, ichidan qidiramiz
+const msgContaining = (sub: string) => ({
+  asymmetricMatch: (m: unknown) => renderMsg(m as BotMsg).includes(sub),
+  toString: () => `msgContaining(${sub})`,
+});
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -233,7 +240,7 @@ describe('Bo‘sh smena birjasi', () => {
       );
       expect(telegram.sendDecisionRequest).toHaveBeenCalledWith(
         'h1',
-        expect.stringContaining('Xodim e1'),
+        msgContaining('Xodim e1'),
         'openshift',
         'os1',
       );
@@ -305,7 +312,7 @@ describe('Bo‘sh smena birjasi', () => {
       expect(telegram.sendOpenShiftOffer).toHaveBeenCalledTimes(1);
       expect(telegram.sendOpenShiftOffer).toHaveBeenCalledWith(
         '777',
-        expect.stringContaining("Bo'sh smena taklifi"),
+        msgContaining('Bo‘sh smena taklifi'),
         'os-a',
       );
       expect(prisma.openShiftOffer.update).toHaveBeenCalledWith({
@@ -360,7 +367,7 @@ describe('Bo‘sh smena birjasi', () => {
       );
       expect(telegram.sendPersonal).toHaveBeenCalledWith(
         '42',
-        expect.stringContaining('grafigingizga yozildi'),
+        msgContaining('grafigingizga yozildi'),
       );
     });
 
@@ -396,7 +403,7 @@ describe('Bo‘sh smena birjasi', () => {
         expect(call.create.expectedStartAt).toEqual(at('11:00'));
         expect(telegram.sendPersonal).toHaveBeenCalledWith(
           '42',
-          expect.stringContaining('soat 11:00 gacha yetib keling'),
+          msgContaining('soat 11:00 gacha yetib keling'),
         );
       });
 

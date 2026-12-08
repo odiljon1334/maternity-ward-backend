@@ -5,6 +5,13 @@ import {
 } from '@nestjs/common';
 import { AttendanceNoticesService } from './attendance-notices.service';
 import { applyNoticeExcuse, unexcusedLate } from './notice-excuse.util';
+import { renderMsg, type BotMsg } from '../telegram/i18n';
+
+// Telegram matni endi funksiya bo'lishi mumkin — chizib, ichidan qidiramiz
+const msgContaining = (sub: string) => ({
+  asymmetricMatch: (m: unknown) => renderMsg(m as BotMsg).includes(sub),
+  toString: () => `msgContaining(${sub})`,
+});
 
 const employee = {
   id: 'e1',
@@ -148,7 +155,7 @@ describe('AttendanceNoticesService', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(telegram.sendPersonal).toHaveBeenCalledWith(
       '555',
-      expect.stringContaining('uzrli'),
+      msgContaining('uzrli'),
     );
   });
 

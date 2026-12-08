@@ -11,6 +11,7 @@ export const isBotLocale = (v: unknown): v is BotLocale =>
   typeof v === 'string' && (BOT_LOCALES as readonly string[]).includes(v);
 
 export type BotKey = keyof typeof botUz;
+export const hasBotKey = (k: string): k is BotKey => k in botUz;
 
 const cyrl = Object.fromEntries(
   Object.entries(botUz).map(([k, v]) => [k, toCyrillic(v)]),
@@ -31,6 +32,11 @@ export const withBotLocale = <T>(locale: BotLocale, fn: () => T): T =>
   als.run(locale, fn);
 export const currentBotLocale = (): BotLocale =>
   als.getStore() ?? DEFAULT_BOT_LOCALE;
+
+/** Xabar: tayyor matn yoki joriy tilda matn yasaydigan funksiya */
+export type BotMsg = string | (() => string);
+export const renderMsg = (m: BotMsg): string =>
+  typeof m === 'string' ? m : m();
 
 /** Matn joriy tilda; `{param}` o'rinlari to'ldiriladi */
 export function bt(
@@ -57,7 +63,14 @@ export const intlOf = (l: BotLocale = currentBotLocale()) =>
 /** Telegram `language_code` dan boshlang'ich til */
 export function guessBotLocale(code?: string | null): BotLocale {
   const c = (code ?? '').toLowerCase();
-  if (c.startsWith('ru') || c.startsWith('kk') || c.startsWith('ky') || c.startsWith('tg') || c.startsWith('be') || c.startsWith('uk'))
+  if (
+    c.startsWith('ru') ||
+    c.startsWith('kk') ||
+    c.startsWith('ky') ||
+    c.startsWith('tg') ||
+    c.startsWith('be') ||
+    c.startsWith('uk')
+  )
     return 'ru';
   return 'uz';
 }

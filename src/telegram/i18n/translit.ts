@@ -112,7 +112,8 @@ const LATIN_LETTER = /[a-z]/;
 function applyCase(latin: string, cyrillic: string): string {
   const letters = latin.replace(APOSTROPHES, '');
   if (!letters) return cyrillic;
-  const isUpper = letters === letters.toUpperCase() && letters !== letters.toLowerCase();
+  const isUpper =
+    letters === letters.toUpperCase() && letters !== letters.toLowerCase();
   if (isUpper && letters.length > 1) return cyrillic.toUpperCase();
   const first = letters[0];
   if (first === first.toUpperCase() && first !== first.toLowerCase()) {
@@ -141,7 +142,9 @@ function transliterateWords(input: string): string {
     if (ch === "'") {
       const prev = src[i - 1] ?? '';
       const next = src[i + 1] ?? '';
-      const insideWord = LATIN_LETTER.test(prev.toLowerCase()) && LATIN_LETTER.test(next.toLowerCase());
+      const insideWord =
+        LATIN_LETTER.test(prev.toLowerCase()) &&
+        LATIN_LETTER.test(next.toLowerCase());
       out += insideWord ? 'ъ' : "'";
       i += 1;
       continue;
@@ -166,7 +169,9 @@ function transliterateWords(input: string): string {
     //    erkak → эркак, kech → кеч, maishiy → маишэ… (unlidan keyin э)
     if (lower === 'e') {
       const prev = out[out.length - 1] ?? '';
-      const afterConsonant = CYRILLIC_LETTER.test(prev) && !CYRILLIC_VOWELS.includes(prev.toLowerCase());
+      const afterConsonant =
+        CYRILLIC_LETTER.test(prev) &&
+        !CYRILLIC_VOWELS.includes(prev.toLowerCase());
       out += applyCase(ch, afterConsonant ? 'е' : 'э');
       i += 1;
       continue;
@@ -208,7 +213,10 @@ export function toCyrillic(input: string): string {
   work = work.replace(/<[^>]+>|&[a-z#0-9]+;|(?<![\w/])\/[a-z_]+/g, freeze);
 
   // 2) Havolalar, pochta, @foydalanuvchi
-  work = work.replace(/https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.]+|@[A-Za-z0-9_]{3,}/g, freeze);
+  work = work.replace(
+    /https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.]+|@[A-Za-z0-9_]{3,}/g,
+    freeze,
+  );
 
   // 3) Brend va qisqartmalar — uzunidan boshlab, qism-moslik bo'lmasin
   for (const word of [...KEEP].sort((a, b) => b.length - a.length)) {
@@ -218,5 +226,8 @@ export function toCyrillic(input: string): string {
 
   work = transliterateWords(work);
 
-  return work.replace(/\u0000(\d+)\u0000/g, (_, n: string) => frozen[Number(n)] ?? '');
+  return work.replace(
+    /\u0000(\d+)\u0000/g,
+    (_, n: string) => frozen[Number(n)] ?? '',
+  );
 }

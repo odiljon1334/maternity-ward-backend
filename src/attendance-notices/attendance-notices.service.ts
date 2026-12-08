@@ -12,6 +12,7 @@ import { AttendanceNoticeStatus, NotificationType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DateUtil } from '../common/utils/date.util';
 import { TelegramService } from '../telegram/telegram.service';
+import { bt } from '../telegram/i18n';
 import { PushService } from '../push/push.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateNoticeDto } from './dto/create-notice.dto';
@@ -261,6 +262,7 @@ export class AttendanceNoticesService implements OnModuleInit {
       department: notice.employee.department?.name ?? null,
       delayMinutes: notice.delayMinutes,
       reason,
+      reasonCode: notice.reason,
       comment: notice.comment,
       shiftStart: start,
     });
@@ -308,9 +310,10 @@ export class AttendanceNoticesService implements OnModuleInit {
       notice.employee.telegramChatId &&
       notice.employee.telegramReminders !== false
     ) {
-      await this.telegram.sendPersonal?.(
-        notice.employee.telegramChatId,
-        `${approved ? '✅' : '❌'} ${body}`,
+      await this.telegram.sendPersonal?.(notice.employee.telegramChatId, () =>
+        approved
+          ? bt('an.ok')
+          : bt('an.no') + (note ? bt('an.note', { note }) : ''),
       );
     }
     if (notice.employee.userId && this.push) {

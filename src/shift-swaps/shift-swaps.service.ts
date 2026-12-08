@@ -15,6 +15,7 @@ import timezone from 'dayjs/plugin/timezone';
 import { PrismaService } from '../prisma/prisma.service';
 import { DateUtil } from '../common/utils/date.util';
 import { TelegramService } from '../telegram/telegram.service';
+import { bt, intlOf, renderMsg, type BotMsg } from '../telegram/i18n';
 import { esc, firstNameOf } from '../telegram/employee-messages';
 import { PushService } from '../push/push.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -36,24 +37,13 @@ const MIN_LEAD_MIN = 60;
 const isFree = (row?: { status: string } | null) =>
   !row || row.status === 'DAY_OFF' || row.status === 'HOLIDAY';
 
-const MONTHS = [
-  'yanvar',
-  'fevral',
-  'mart',
-  'aprel',
-  'may',
-  'iyun',
-  'iyul',
-  'avgust',
-  'sentabr',
-  'oktabr',
-  'noyabr',
-  'dekabr',
-];
-const dayLabel = (d: Date) => {
-  const t = dayjs(d).tz(TZ);
-  return `${t.date()}-${MONTHS[t.month()]}`;
-};
+// chat tilida: "8-dekabr" / "8 декабря"
+const dayLabel = (d: Date) =>
+  new Intl.DateTimeFormat(intlOf(), {
+    day: 'numeric',
+    month: 'long',
+    timeZone: TZ,
+  }).format(d);
 
 const EMP_SELECT = {
   id: true,
@@ -713,10 +703,18 @@ export class ShiftSwapsService implements OnModuleInit {
 
   private describe(s: SwapWithPeople) {
     return s.type === 'COVER'
-      ? `${dayLabel(s.requesterDate)} kuni ${esc(s.requester.fullName)} o'rniga ${esc(s.target.fullName)} chiqadi`
+      ? bt('sw.cover', {
+          date: dayLabel(s.requesterDate),
+          a: esc(s.requester.fullName),
+          b: esc(s.target.fullName),
+        })
       : s.targetDate && s.targetDate.getTime() !== s.requesterDate.getTime()
         ? `${esc(s.requester.fullName)}: ${dayLabel(s.requesterDate)} ⇄ ${dayLabel(s.targetDate)} :${esc(s.target.fullName)}`
-        : `${dayLabel(s.requesterDate)} — smenalar almashadi: ${esc(s.requester.fullName)} ⇄ ${esc(s.target.fullName)}`;
+        : bt('sw.same', {
+            date: dayLabel(s.requesterDate),
+            a: esc(s.requester.fullName),
+            b: esc(s.target.fullName),
+          });
   }
 
   private async personal(
@@ -726,12 +724,13 @@ export class ShiftSwapsService implements OnModuleInit {
       userId: string | null;
     },
     title: string,
-    body: string,
+    body: BotMsg,
   ) {
     if (e.telegramChatId && e.telegramReminders)
       await this.telegram.sendPersonal?.(e.telegramChatId, body);
     if (e.userId && this.push) {
-      const plain = body.replace(/<[^>]+>/g, '');
+      // shortcut: push/ilova bildirishnomasi standart tilda — foydalanuvchi tili backendda yo'q
+      const plain = renderMsg(body).replace(/<[^>]+>/g, '');
       await this.push.sendToUser(e.userId, {
         title,
         body: plain,
@@ -752,26 +751,24 @@ export class ShiftSwapsService implements OnModuleInit {
 
   private notifyTarget(s: SwapWithPeople) {
     const who = esc(firstNameOf(s.requester.fullName) || s.requester.fullName);
-    const body =
-      `🔁 <b>${who}</b> siz bilan smena almashmoqchi:\n${this.describe(s)}` +
+    const body = () =>
+      bt('sw.ask', { who, desc: this.describe(s) }) +
       (s.reason ? `\n📝 «${esc(s.reason)}»` : '') +
-      "\n\nStaffPlusPRO ilovasida «So'rovlar» bo'limida qabul qiling yoki rad eting.";
+      bt('sw.askHint');
     return this.personal(s.target, "Smena almashish so'rovi 🔁", body);
   }
 
   private async notifyAccepted(s: SwapWithPeople) {
-    await this.personal(
-      s.requester,
-      'Hamkasb rozi bo‘ldi ✅',
-      `✅ ${esc(s.target.fullName)} almashishga rozi bo'ldi. Endi rahbariyat tasdiqlashi kutilmoqda.`,
+    await this.personal(s.requester, 'Hamkasb rozi bo‘ldi ✅', () =>
+      bt('sw.agreed', { name: esc(s.target.fullName) }),
     );
-    const text =
-      `🔁 <b>Smena almashish so'rovi</b>\n\n${this.describe(s)}` +
+    const text = () =>
+      bt('sw.req', { desc: this.describe(s) }) +
       (s.requester.department?.name
         ? `\n🏢 ${esc(s.requester.department.name)}`
         : '') +
       (s.reason ? `\n📝 «${esc(s.reason)}»` : '') +
-      '\n\nIkkala xodim rozi. Tasdiqlansa, grafik avtomatik yangilanadi.';
+      bt('sw.reqHint');
     await this.telegram.sendDecisionRequest?.(s.hospitalId, text, 'swap', s.id);
     if (this.push) {
       const ids = await this.push.sendToHospital(
@@ -800,10 +797,8 @@ export class ShiftSwapsService implements OnModuleInit {
   }
 
   private notifyDeclined(s: SwapWithPeople) {
-    return this.personal(
-      s.requester,
-      'Almashish rad etildi',
-      `❌ ${esc(s.target.fullName)} almashishni rad etdi.`,
+    return this.personal(s.requester, 'Almashish rad etildi', () =>
+      bt('sw.declined', { name: esc(s.target.fullName) }),
     );
   }
 
@@ -812,9 +807,10 @@ export class ShiftSwapsService implements OnModuleInit {
     approved: boolean,
     note?: string,
   ) {
-    const body = approved
-      ? `✅ Smena almashish tasdiqlandi:\n${this.describe(s)}\n\nGrafik yangilandi.`
-      : `❌ Smena almashish rahbariyat tomonidan rad etildi.${note ? `\nIzoh: ${esc(note)}` : ''}`;
+    const body = () =>
+      approved
+        ? bt('sw.approved', { desc: this.describe(s) })
+        : bt('sw.rejected') + (note ? bt('sw.note', { note: esc(note) }) : '');
     const title = approved
       ? 'Almashish tasdiqlandi ✅'
       : 'Almashish rad etildi';

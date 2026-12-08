@@ -20,6 +20,7 @@ import timezone from 'dayjs/plugin/timezone';
 import { PrismaService } from '../prisma/prisma.service';
 import { DateUtil } from '../common/utils/date.util';
 import { TelegramService } from '../telegram/telegram.service';
+import { bt } from '../telegram/i18n';
 import { esc } from '../telegram/employee-messages';
 import { SchedulePlanningService } from '../schedule-planning/schedule-planning.service';
 
@@ -596,12 +597,19 @@ export class OpenShiftsService implements OnModuleInit {
     department: { name: string };
     note: string | null;
   }) {
-    return (
-      `🆘 <b>Bo'sh smena taklifi</b>\n` +
-      `${esc(this.describe(openShift.date, openShift.shift, openShift.department.name))}\n` +
+    // xodim tilida yasaladi (sendOpenShiftOffer chat tilida chaqiradi)
+    return () =>
+      bt('os.offer', {
+        desc: esc(
+          this.describe(
+            openShift.date,
+            openShift.shift,
+            openShift.department.name,
+          ),
+        ),
+      }) +
       (openShift.note ? `📝 ${esc(openShift.note)}\n` : '') +
-      `\nBirinchi rozi bo'lgan xodim band qiladi, rahbar tasdiqlagach grafikka yoziladi.`
-    );
+      bt('os.offerHint');
   }
 
   /**
@@ -718,9 +726,16 @@ export class OpenShiftsService implements OnModuleInit {
     const chatId = openShift.claimedBy?.telegramChatId;
     if (chatId) {
       void this.telegram
-        .sendPersonal?.(
-          chatId,
-          `ℹ️ Bo'sh smena bekor qilindi:\n${esc(this.describe(openShift.date, openShift.shift, openShift.department.name))}`,
+        .sendPersonal?.(chatId, () =>
+          bt('os.cancelled', {
+            what: esc(
+              this.describe(
+                openShift.date,
+                openShift.shift,
+                openShift.department.name,
+              ),
+            ),
+          }),
         )
         .catch(() => {});
     }
@@ -795,7 +810,8 @@ export class OpenShiftsService implements OnModuleInit {
         void this.telegram
           .sendPersonal?.(
             claimer.telegramChatId,
-            `❌ Rahbar bo'sh smenani sizga bermadi:\n${esc(what)}` +
+            () =>
+              bt('os.denied', { what: esc(what) }) +
               (note?.trim() ? `\n📝 ${esc(note.trim())}` : ''),
           )
           .catch(() => {});
@@ -888,9 +904,12 @@ export class OpenShiftsService implements OnModuleInit {
       void this.telegram
         .sendPersonal?.(
           claimer.telegramChatId,
-          `✅ Bo'sh smena sizga berildi va grafigingizga yozildi:\n${esc(what)}` +
+          () =>
+            bt('os.granted', { what: esc(what) }) +
             (expectedStartAt
-              ? `\n🕐 Smena boshlangan — soat ${dayjs(expectedStartAt).tz(TZ).format('HH:mm')} gacha yetib keling, kechikish shundan keyin hisoblanadi.`
+              ? bt('os.started', {
+                  time: dayjs(expectedStartAt).tz(TZ).format('HH:mm'),
+                })
               : ''),
         )
         .catch(() => {});
@@ -1045,19 +1064,21 @@ export class OpenShiftsService implements OnModuleInit {
       });
     });
 
-    const html =
-      `🙋 <b>${esc(offer.employee.fullName)}</b> bo'sh smenani oldi:\n` +
-      esc(
-        this.describe(
-          openShift.date,
-          openShift.shift,
-          openShift.department.name,
+    const html = () =>
+      bt('os.took', {
+        name: esc(offer.employee.fullName),
+        what: esc(
+          this.describe(
+            openShift.date,
+            openShift.shift,
+            openShift.department.name,
+          ),
         ),
-      ) +
+      }) +
       (openShift.absentEmployee
-        ? `\n👤 ${esc(openShift.absentEmployee.fullName)} o'rniga`
+        ? bt('os.instead', { name: esc(openShift.absentEmployee.fullName) })
         : '') +
-      `\n\nTasdiqlansa smena xodimning grafigiga yoziladi.`;
+      bt('os.hint');
     void this.telegram
       .sendDecisionRequest?.(openShift.hospitalId, html, 'openshift', id)
       .catch(() => {});

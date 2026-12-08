@@ -21,6 +21,7 @@ import { FaceRecheckService } from '../face-match/face-recheck.service';
 import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
+import { bt } from '../telegram/i18n';
 dayjs.extend(utc);
 dayjs.extend(timezone);
 /** Ish boshlanishidan necha daqiqa oldin eslatiladi */
@@ -289,12 +290,17 @@ export class CronService {
           absent.length === 0 &&
           incomplete.length === 0
         ) {
-          const msg =
-            `✅ <b>${todayStr} — 10:00 holati</b>\n\n` +
-            `Kunduzgi smendagi barcha <b>${schedules.length}</b> nafar hodim o'z vaqtida keldi! 🎉`;
+          // har bir chat uchun uning tilida yasaladi
+          const render = (): string => {
+            const msg =
+              bt('cr.1', { todayStr }) +
+              bt('cr.2', { length: schedules.length });
+            return msg;
+          };
+
           for (const sub of hospitalSubs) {
             try {
-              await this.telegramService.sendToChat(sub.chatId, msg);
+              await this.telegramService.sendToChat(sub.chatId, render);
             } catch {
               /* skip */
             }
@@ -302,45 +308,54 @@ export class CronService {
           continue;
         }
 
-        let msg = `⏰ <b>Kech kelish hisoboti — ${todayStr}</b>\n\n`;
-        if (incomplete.length)
-          msg += `Kirish qaydi yo‘q, tekshirish kerak: ${incomplete.length} nafar.\n\n`;
+        // har bir chat uchun uning tilida yasaladi
+        const render = (): string => {
+          let msg = bt('cr.3', { todayStr });
+          if (incomplete.length)
+            msg += bt('cr.4', { length: incomplete.length });
 
-        if (late.length > 0) {
-          msg += `🟡 <b>Kech kelganlar (${late.length} nafar):</b>\n`;
-          msg += late
-            .slice(0, 10)
-            .map(
-              (s) =>
-                `  • ${s.employee.fullName} — ${s.attendance!.lateMinutes} daq kech`,
-            )
-            .join('\n');
-          if (late.length > 10)
-            msg += `\n  ... va yana ${late.length - 10} nafar`;
-          msg += '\n\n';
-        }
+          if (late.length > 0) {
+            msg += bt('cr.5', { length: late.length });
+            msg += late
+              .slice(0, 10)
+              .map((s) =>
+                bt('cr.6', {
+                  fullName: s.employee.fullName,
+                  lateMinutes: s.attendance!.lateMinutes,
+                }),
+              )
+              .join('\n');
+            if (late.length > 10) msg += bt('cr.7', { v1: late.length - 10 });
+            msg += '\n\n';
+          }
 
-        if (absent.length > 0) {
-          msg += `🔴 <b>Hali kelmadi (${absent.length} nafar):</b>\n`;
-          msg += absent
-            .slice(0, 10)
-            .map(
-              (s) =>
-                `  • ${s.employee.fullName} (${s.employee.department?.name ?? ''})`,
-            )
-            .join('\n');
-          if (absent.length > 10)
-            msg += `\n  ... va yana ${absent.length - 10} nafar`;
-          msg += '\n\n';
-        }
+          if (absent.length > 0) {
+            msg += bt('cr.8', { length: absent.length });
+            msg += absent
+              .slice(0, 10)
+              .map(
+                (s) =>
+                  `  • ${s.employee.fullName} (${s.employee.department?.name ?? ''})`,
+              )
+              .join('\n');
+            if (absent.length > 10)
+              msg += bt('cr.7', { v1: absent.length - 10 });
+            msg += '\n\n';
+          }
 
-        msg +=
-          `📊 <b>Jami:</b> ${schedules.length} nafar\n` +
-          `✅ O'z vaqtida: ${onTime} | 🟡 Kech: ${late.length} | 🔴 Kelmadi: ${absent.length}`;
+          msg +=
+            bt('cr.9', { length: schedules.length }) +
+            bt('cr.10', {
+              onTime,
+              length: late.length,
+              length1: absent.length,
+            });
+          return msg;
+        };
 
         for (const sub of hospitalSubs) {
           try {
-            await this.telegramService.sendToChat(sub.chatId, msg);
+            await this.telegramService.sendToChat(sub.chatId, render);
           } catch {
             /* skip */
           }
@@ -400,43 +415,47 @@ export class CronService {
             (s.shift.type !== 'DAYTIME' && s.shift.type !== 'NIGHTTIME'),
         );
 
-        let msg =
-          `📋 <b>Bugungi ish jadvali (${today})</b>\n` +
-          `🏥 <b>${hospital.name}</b>\n\n` +
-          `☀️ <b>Kunduzgi smen: ${dayShift.length} nafar</b>\n` +
-          dayShift
-            .slice(0, 15)
-            .map((s) => `  • ${s.employee.fullName}`)
-            .join('\n') +
-          (dayShift.length > 15
-            ? `\n  ... va yana ${dayShift.length - 15} nafar`
-            : '') +
-          `\n\n🌙 <b>Kechki smen: ${nightShift.length} nafar</b>`;
+        // har bir chat uchun uning tilida yasaladi
+        const render = (): string => {
+          let msg =
+            bt('cr.11', { today }) +
+            `🏥 <b>${hospital.name}</b>\n\n` +
+            bt('cr.12', { length: dayShift.length }) +
+            dayShift
+              .slice(0, 15)
+              .map((s) => `  • ${s.employee.fullName}`)
+              .join('\n') +
+            (dayShift.length > 15
+              ? bt('cr.7', { v1: dayShift.length - 15 })
+              : '') +
+            bt('cr.13', { length: nightShift.length });
 
-        if (nightShift.length > 0) {
-          msg +=
-            '\n' +
-            nightShift
-              .slice(0, 10)
+          if (nightShift.length > 0) {
+            msg +=
+              '\n' +
+              nightShift
+                .slice(0, 10)
+                .map((s) => `  • ${s.employee.fullName}`)
+                .join('\n');
+            if (nightShift.length > 10)
+              msg += bt('cr.7', { v1: nightShift.length - 10 });
+          }
+
+          if (other.length > 0) {
+            msg += bt('cr.14', { length: other.length });
+            msg += other
+              .slice(0, 5)
               .map((s) => `  • ${s.employee.fullName}`)
               .join('\n');
-          if (nightShift.length > 10)
-            msg += `\n  ... va yana ${nightShift.length - 10} nafar`;
-        }
+          }
 
-        if (other.length > 0) {
-          msg += `\n\n📌 <b>Boshqa: ${other.length} nafar</b>\n`;
-          msg += other
-            .slice(0, 5)
-            .map((s) => `  • ${s.employee.fullName}`)
-            .join('\n');
-        }
-
-        msg += `\n\n👥 <b>Jami: ${schedules.length} nafar</b>`;
+          msg += bt('cr.15', { length: schedules.length });
+          return msg;
+        };
 
         for (const sub of hospitalSubs) {
           try {
-            await this.telegramService.sendToChat(sub.chatId, msg);
+            await this.telegramService.sendToChat(sub.chatId, render);
           } catch {
             /* skip */
           }
@@ -768,35 +787,42 @@ export class CronService {
           orderBy: { totalLateMin: 'desc' },
         });
 
-        let msg: string;
+        // har bir chat uchun uning tilida yasaladi
+        const render = (): string => {
+          let msg: string;
 
-        if (!stats.length) {
-          msg = `📊 <b>Haftalik hisobot — ${hospital.name}</b>\n\nO'tgan hafta ma'lumot topilmadi.`;
-        } else {
-          const totalLate = stats.reduce((s, r) => s + r.totalLateMin, 0);
-          const totalAbsent = stats.reduce((s, r) => s + r.daysAbsent, 0);
-          const problemEmployees = stats
-            .filter((s) => s.totalLateMin > 30 || s.daysAbsent > 0)
-            .slice(0, 8)
-            .map(
-              (s) =>
-                `  • ${s.employee.fullName}: ${s.totalLateMin} min kech, ${s.daysAbsent} kun yo'q`,
-            )
-            .join('\n');
+          if (!stats.length) {
+            msg = bt('cr.16', { name: hospital.name });
+          } else {
+            const totalLate = stats.reduce((s, r) => s + r.totalLateMin, 0);
+            const totalAbsent = stats.reduce((s, r) => s + r.daysAbsent, 0);
+            const problemEmployees = stats
+              .filter((s) => s.totalLateMin > 30 || s.daysAbsent > 0)
+              .slice(0, 8)
+              .map((s) =>
+                bt('cr.17', {
+                  fullName: s.employee.fullName,
+                  totalLateMin: s.totalLateMin,
+                  daysAbsent: s.daysAbsent,
+                }),
+              )
+              .join('\n');
 
-          msg =
-            `📊 <b>Haftalik hisobot — ${hospital.name}</b>\n\n` +
-            `👥 Hodimlar: ${stats.length} nafar\n` +
-            `⏱ Kechikish: ${totalLate} daqiqa\n` +
-            `❌ Yo'qlik: ${totalAbsent} kun\n\n` +
-            (problemEmployees
-              ? `⚠️ <b>Diqqat talab etuvchilar:</b>\n${problemEmployees}`
-              : '✅ Hamma yaxshi!');
-        }
+            msg =
+              bt('cr.18', { name: hospital.name }) +
+              bt('cr.19', { length: stats.length }) +
+              bt('cr.20', { totalLate }) +
+              bt('cr.21', { totalAbsent }) +
+              (problemEmployees
+                ? bt('cr.22', { v1: problemEmployees })
+                : bt('cr.23'));
+          }
+          return msg;
+        };
 
         for (const sub of hospitalSubs) {
           try {
-            await this.telegramService.sendToChat(sub.chatId, msg);
+            await this.telegramService.sendToChat(sub.chatId, render);
           } catch {
             /* skip */
           }
@@ -823,20 +849,20 @@ export class CronService {
       const month = prevMonth.getMonth() + 1;
       const year = prevMonth.getFullYear();
 
-      const monthNames = [
+      const monthNames = () => [
         '',
-        'Yanvar',
-        'Fevral',
-        'Mart',
-        'Aprel',
-        'May',
-        'Iyun',
-        'Iyul',
-        'Avgust',
-        'Sentyabr',
-        'Oktyabr',
-        'Noyabr',
-        'Dekabr',
+        bt('cr.24'),
+        bt('cr.25'),
+        bt('cr.26'),
+        bt('cr.27'),
+        bt('cr.28'),
+        bt('cr.29'),
+        bt('cr.30'),
+        bt('cr.31'),
+        bt('cr.32'),
+        bt('cr.33'),
+        bt('cr.34'),
+        bt('cr.35'),
       ];
 
       // Per-hospital yuborish
@@ -861,41 +887,51 @@ export class CronService {
           include: { employee: true },
         });
 
-        let msg: string;
+        // har bir chat uchun uning tilida yasaladi
+        const render = (): string => {
+          let msg: string;
 
-        if (!payrolls.length) {
-          msg = `📋 <b>${hospital.name}</b>\n${monthNames[month]} ${year} uchun maosh hisoblari mavjud emas`;
-        } else {
-          const totalNet = payrolls.reduce(
-            (s, p) => s + Number(p.netSalary),
-            0,
-          );
-          const totalDeductions = payrolls.reduce(
-            (s, p) =>
-              s +
-              Number(p.lateDeduction) +
-              Number(p.absenceDeduction) +
-              Number(p.earlyLeaveDeduction),
-            0,
-          );
-          const totalAbsences = payrolls.reduce(
-            (s, p) => s + p.totalAbsences,
-            0,
-          );
+          if (!payrolls.length) {
+            msg = bt('cr.36', {
+              name: hospital.name,
+              v1: monthNames()[month],
+              year,
+            });
+          } else {
+            const totalNet = payrolls.reduce(
+              (s, p) => s + Number(p.netSalary),
+              0,
+            );
+            const totalDeductions = payrolls.reduce(
+              (s, p) =>
+                s +
+                Number(p.lateDeduction) +
+                Number(p.absenceDeduction) +
+                Number(p.earlyLeaveDeduction),
+              0,
+            );
+            const totalAbsences = payrolls.reduce(
+              (s, p) => s + p.totalAbsences,
+              0,
+            );
 
-          msg =
-            `📅 <b>${monthNames[month]} ${year} — Oylik hisobot</b>\n` +
-            `🏥 <b>${hospital.name}</b>\n\n` +
-            `👥 Hodimlar: ${payrolls.length} nafar\n` +
-            `❌ Yo'qlik: ${totalAbsences} kun\n` +
-            `📉 Kesimlar: ${Math.round(totalDeductions).toLocaleString()} so'm\n` +
-            `💵 Net maosh: <b>${Math.round(totalNet).toLocaleString()} so'm</b>\n\n` +
-            `<i>Batafsil — tizimga kiring yoki /month</i>`;
-        }
+            msg =
+              bt('cr.37', { v1: monthNames()[month], year }) +
+              `🏥 <b>${hospital.name}</b>\n\n` +
+              bt('cr.19', { length: payrolls.length }) +
+              bt('cr.38', { totalAbsences }) +
+              bt('cr.39', {
+                v1: Math.round(totalDeductions).toLocaleString(),
+              }) +
+              bt('cr.40', { v1: Math.round(totalNet).toLocaleString() }) +
+              bt('cr.more');
+          }
+          return msg;
+        };
 
         for (const sub of hospitalSubs) {
           try {
-            await this.telegramService.sendToChat(sub.chatId, msg);
+            await this.telegramService.sendToChat(sub.chatId, render);
           } catch {
             /* skip */
           }

@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { MailService } from '../mail/mail.service';
 import { TelegramService } from '../telegram/telegram.service';
+import { bt } from '../telegram/i18n';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -747,9 +748,8 @@ export class AuthService {
           },
         }),
       ]);
-      await this.telegramService.sendToChat(
-        chatId,
-        `🔐 Parolni tiklash kodi: <b>${code}</b>\n\nKod 10 daqiqa amal qiladi. Agar bu so'rovni siz yubormagan bo'lsangiz, e'tiborsiz qoldiring.`,
+      await this.telegramService.sendToChat(chatId, () =>
+        bt('au.reset', { code }),
       );
       return { ...generic, channel: 'TELEGRAM' };
     }

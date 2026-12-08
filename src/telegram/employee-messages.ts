@@ -21,7 +21,7 @@ export function durationUz(totalMin: number): string {
   const h = Math.floor(m / 60);
   const r = m % 60;
   if (!h) return `${r} daq`;
-  return r ? bt("e.1", { h, r }) : `${h} soat`;
+  return r ? bt('e.1', { h, r }) : `${h} soat`;
 }
 
 function pick<T>(variants: T[], seed: number): T {
@@ -35,10 +35,10 @@ export function daySeed(d = new Date()): number {
 
 function greetingFor(hhmm: string): string {
   const h = Number(hhmm.split(':')[0]);
-  if (h >= 5 && h < 11) return bt("e.2");
-  if (h >= 11 && h < 17) return bt("e.3");
-  if (h >= 17 && h < 22) return bt("e.4");
-  return bt("e.5");
+  if (h >= 5 && h < 11) return bt('e.2');
+  if (h >= 11 && h < 17) return bt('e.3');
+  if (h >= 17 && h < 22) return bt('e.4');
+  return bt('e.5');
 }
 
 export type ReminderInput = {
@@ -53,15 +53,25 @@ export function checkinReminderText(i: ReminderInput): string {
   const name = esc(firstNameOf(i.fullName) || 'hurmatli xodim');
   const shift = i.shiftName ? ` (${esc(i.shiftName)})` : '';
   const left =
-    i.minutesLeft > 1
-      ? bt("e.6", { minutesLeft: i.minutesLeft })
-      : '';
+    i.minutesLeft > 1 ? bt('e.6', { minutesLeft: i.minutesLeft }) : '';
   const seed = i.seed ?? daySeed();
   return pick(
     [
-      bt("e.7", { v1: greetingFor(i.start), name, start: i.start, shift, left }),
-      bt("e.8", { name, start: i.start, shift, left }),
-      bt("e.9", { start: i.start, shift, left, v1: greetingFor(i.start), name }),
+      bt('e.7', {
+        v1: greetingFor(i.start),
+        name,
+        start: i.start,
+        shift,
+        left,
+      }),
+      bt('e.8', { name, start: i.start, shift, left }),
+      bt('e.9', {
+        start: i.start,
+        shift,
+        left,
+        v1: greetingFor(i.start),
+        name,
+      }),
     ],
     seed,
   );
@@ -83,21 +93,19 @@ export function checkedInText(i: CheckInInput): string {
   const seed = i.seed ?? daySeed();
   if (i.lateMinutes && i.lateMinutes > 0) {
     return (
-      bt("e.10", { time: i.time, place }) +
-      bt("e.11", { lateMinutes: i.lateMinutes }) +
-      (i.night
-        ? bt("e.12", { hi })
-        : bt("e.13", { hi }))
+      bt('e.10', { time: i.time, place }) +
+      bt('e.11', { lateMinutes: i.lateMinutes }) +
+      (i.night ? bt('e.12', { hi }) : bt('e.13', { hi }))
     );
   }
   if (i.night) {
-    return bt("e.14", { time: i.time, place, hi });
+    return bt('e.14', { time: i.time, place, hi });
   }
   return pick(
     [
-      bt("e.15", { time: i.time, place, hi }),
-      bt("e.16", { time: i.time, hi, place }),
-      bt("e.17", { time: i.time, place }),
+      bt('e.15', { time: i.time, place, hi }),
+      bt('e.16', { time: i.time, hi, place }),
+      bt('e.17', { time: i.time, place }),
     ],
     seed,
   );
@@ -119,20 +127,18 @@ export function checkedOutText(i: CheckOutInput): string {
     i.workedMin && i.workedMin > 0 ? durationUz(i.workedMin) : null;
   const extra =
     (i.earlyLeaveMin && i.earlyLeaveMin > 0
-      ? bt("e.18", { earlyLeaveMin: i.earlyLeaveMin })
+      ? bt('e.18', { earlyLeaveMin: i.earlyLeaveMin })
       : '') +
     (i.overtimeMin && i.overtimeMin > 0
-      ? bt("e.19", { v1: durationUz(i.overtimeMin) })
+      ? bt('e.19', { v1: durationUz(i.overtimeMin) })
       : '');
   const seed = i.seed ?? daySeed();
-  const workedLine = worked
-    ? bt("e.20", { worked })
-    : '';
+  const workedLine = worked ? bt('e.20', { worked }) : '';
   return pick(
     [
-      bt("e.21", { time: i.time, workedLine, extra, hi }),
-      bt("e.22", { time: i.time, workedLine, extra, hi }),
-      bt("e.23", { time: i.time, workedLine, extra, hi }),
+      bt('e.21', { time: i.time, workedLine, extra, hi }),
+      bt('e.22', { time: i.time, workedLine, extra, hi }),
+      bt('e.23', { time: i.time, workedLine, extra, hi }),
     ],
     seed,
   );
@@ -144,8 +150,9 @@ export function checkoutDueText(i: {
 }): string {
   const name = esc(firstNameOf(i.fullName) || '');
   return (
-    (name ? bt('e.x.endedNamed', { name, end: i.end }) : bt('e.x.ended', { end: i.end })) +
-    bt("e.24")
+    (name
+      ? bt('e.x.endedNamed', { name, end: i.end })
+      : bt('e.x.ended', { end: i.end })) + bt('e.24')
   );
 }
 
@@ -157,9 +164,9 @@ export function linkedText(
   return (
     (name ? bt('e.x.linkedNamed', { name }) : bt('e.x.linked')) +
     `${places}\n\n` +
-    bt("e.25") +
-    bt("e.26") +
-    bt("e.27") +
-    bt("e.28")
+    bt('e.25') +
+    bt('e.26') +
+    bt('e.27') +
+    bt('e.28')
   );
 }

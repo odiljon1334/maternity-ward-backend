@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { MailService } from '../mail/mail.service';
 import { TelegramService } from '../telegram/telegram.service';
+import { renderMsg } from '../telegram/i18n';
 
 /**
  * Ushbu test HAQIQIY bazasiz ishlaydi — PrismaService xotiradagi (in-memory)
@@ -269,7 +270,7 @@ describe('AuthService — Email tasdiqlash va parolni tiklash (1.1-band)', () =>
 
     const [chatId, message] = telegramService.sendToChat.mock.calls[0];
     expect(chatId).toBe('123456789');
-    const code = message.match(/(\d{6})/)[1];
+    const code = renderMsg(message).match(/(\d{6})/)[1];
 
     await service.verifyResetOtp({
       username: 'hamshira1',
@@ -293,7 +294,9 @@ describe('AuthService — Email tasdiqlash va parolni tiklash (1.1-band)', () =>
     });
   }
   const lastCode = () =>
-    telegramService.sendToChat.mock.calls.at(-1)[1].match(/(\d{6})/)[1];
+    renderMsg(telegramService.sendToChat.mock.calls.at(-1)[1]).match(
+      /(\d{6})/,
+    )[1];
 
   it("OTP: 5 ta noto'g'ri urinishdan keyin kod yopiladi (to'g'ri kod ham o'tmaydi)", async () => {
     const u = addTgUser();

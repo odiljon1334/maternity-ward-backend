@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TelegramService } from '../telegram/telegram.service';
+import { bt } from '../telegram/i18n';
 import { NotificationType, UserRole } from '@prisma/client';
 import { NOT_BLOCKED_HOSPITAL_SUBSCRIPTION } from '../common/utils/hospital-access.util';
 
@@ -179,10 +180,7 @@ export class NotificationsService {
     let sentCount = 0;
     for (const chatId of [...new Set(chatIds)]) {
       try {
-        await this.telegram.sendToChat(
-          chatId,
-          `🔄 <b>Smena o‘zgarishi</b>\n\n${message}`,
-        );
+        await this.telegram.sendToChat(chatId, () => bt('nt.shift') + message);
         sentCount++;
       } catch {
         // Telegram vaqtincha ishlamasa, in-app notification saqlanib qoladi.
@@ -273,7 +271,7 @@ export class NotificationsService {
       try {
         await this.telegram.sendToChat(
           sub.chatId,
-          `📢 <b>StaffPlusPRO xabarnomasi</b>\n\n${message}`,
+          () => bt('nt.broadcast') + message,
         );
         sentCount++;
       } catch {
