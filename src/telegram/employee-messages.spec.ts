@@ -70,7 +70,7 @@ describe('employee-messages', () => {
       overtimeMin: 60,
       seed: 1,
     });
-    expect(o).toContain("Qo'shimcha ish: 1 soat");
+    expect(o).toContain('Qo‘shimcha ish: 1 soat');
   });
 
   it('HTML belgilar ekranlanadi (ism orqali in’ektsiya bo‘lmaydi)', () => {

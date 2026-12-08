@@ -1222,8 +1222,9 @@ export class TelegramService implements OnModuleInit {
 
   private async savedLocale(chatId: string): Promise<BotLocale | null> {
     if (this.localeCache.has(chatId)) return this.localeCache.get(chatId) ?? null;
-    const row = await this.prisma.telegramChat
-      .findUnique({ where: { chatId } })
+    // til topilmasa ham bot ishlayveradi (DB xatosi, migratsiya qilinmagan jadval)
+    const row = await Promise.resolve()
+      .then(() => this.prisma.telegramChat.findUnique({ where: { chatId } }))
       .catch(() => null);
     const locale = row && isBotLocale(row.locale) ? row.locale : null;
     this.localeCache.set(chatId, locale);
@@ -1231,11 +1232,15 @@ export class TelegramService implements OnModuleInit {
   }
 
   private async setChatLocale(chatId: string, locale: BotLocale) {
-    await this.prisma.telegramChat.upsert({
-      where: { chatId },
-      create: { chatId, locale },
-      update: { locale },
-    });
+    await Promise.resolve()
+      .then(() =>
+        this.prisma.telegramChat.upsert({
+          where: { chatId },
+          create: { chatId, locale },
+          update: { locale },
+        }),
+      )
+      .catch((e) => this.logger.warn(`Chat tilini saqlab bo'lmadi: ${e}`));
     this.localeCache.set(chatId, locale);
   }
 

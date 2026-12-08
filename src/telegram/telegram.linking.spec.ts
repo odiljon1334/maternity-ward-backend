@@ -208,7 +208,7 @@ describe('TelegramService — ilova havolasi (/start L_<token>)', () => {
     await h.bot.handleUpdate(
       startUpdate('/start L_AAAAAAAAAAAAAAAAAAAAAAAA') as any,
     );
-    expect(h.sent()).toContain("muddati o'tgan");
+    expect(h.sent()).toContain('muddati o‘tgan');
   });
 
   it('guruh chatida token ishlatilmaydi', async () => {
