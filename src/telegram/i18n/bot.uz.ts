@@ -244,9 +244,9 @@ export const botUz = {
   'k.homeGuest':
     '👋 Assalomu alaykum, <b>{name}</b>!\n\nStaffPlusPRO — muassasa davomat tizimining boti.',
   'k.helpManager':
-    '❓ <b>Yordam</b>\n\nPastdagi tugmalar:\n📊 <b>Bugun</b> — bugungi davomat xulosasi\n⏳ <b>Kelmaganlar</b> — hali kelmagan xodimlar\n📈 <b>Hafta</b> — haftalik kechikishlar hisoboti\n💰 <b>Oylik</b> — oylik maosh hisoboti\n💳 <b>Obuna</b> — to‘lov holati va to‘lash\n⚙️ <b>Sozlamalar</b> — til, muassasani uzish\n🌐 <b>Til</b> — bot tilini almashtirish\n\nTugmalar ko‘rinmasa — /start yuboring.\n📞 Operator: +998 95 577 54 54',
+    '❓ <b>Yordam</b>\n\nPastdagi tugmalar:\n📊 <b>Bugun</b> — bugungi davomat xulosasi\n⏳ <b>Kelmaganlar</b> — hali kelmagan xodimlar\n📈 <b>Hafta</b> — haftalik kechikishlar hisoboti\n💰 <b>Oylik</b> — oylik maosh hisoboti\n💳 <b>Obuna</b> — to‘lov holati va to‘lash\n⚙️ <b>Sozlamalar</b> — til, muassasani uzish\n🌐 <b>Til</b> — bot tilini almashtirish\n⌨️ <b>Yashirish</b> — tugmalarni yashirish\n\nTugmalar ko‘rinmasa — /start yuboring.\n📞 Operator: +998 95 577 54 54',
   'k.helpEmployee':
-    '❓ <b>Yordam</b>\n\n📅 <b>Bugungi smenam</b> — bugungi smena va davomatingiz\n⚙️ <b>Sozlamalarim</b> — eslatmalarni yoqish/o‘chirish, botdan uzilish\n🌐 <b>Til</b> — bot tilini almashtirish\n\nTugmalar ko‘rinmasa — /start yuboring.\n📞 Operator: +998 95 577 54 54',
+    '❓ <b>Yordam</b>\n\n📅 <b>Bugungi smenam</b> — bugungi smena va davomatingiz\n⚙️ <b>Sozlamalarim</b> — eslatmalarni yoqish/o‘chirish, botdan uzilish\n🌐 <b>Til</b> — bot tilini almashtirish\n⌨️ <b>Yashirish</b> — tugmalarni yashirish\n\nTugmalar ko‘rinmasa — /start yuboring.\n📞 Operator: +998 95 577 54 54',
   'k.helpGuest':
     '❓ <b>Botga qanday ulanaman?</b>\n\n1️⃣ Pastdagi <b>«📱 Raqamni ulashish»</b> tugmasini bosing.\n2️⃣ Telegram raqamni yuborishni so‘raydi — tasdiqlang.\n3️⃣ Raqamingiz muassasa bazasidagi raqamga mos kelsa, bot darhol ulanadi.\n\n💡 Tugma ko‘rinmasa — yozish maydoni yonidagi ⌨️ belgisini bosing yoki /start yuboring.\n📞 Operator: +998 95 577 54 54',
   'k.mySettingsText':
@@ -377,4 +377,7 @@ export const botUz = {
   'plan.Start': 'Start',
   'plan.Biznes': 'Biznes',
   'plan.Korporativ': 'Korporativ',
+  'k.hide': '⌨️ Yashirish',
+  'k.hidden':
+    '⌨️ Tugmalar yashirildi.\n\nQaytarish uchun /start yuboring yoki pastdagi «Menyu» tugmasidan foydalaning.',
 } as const;

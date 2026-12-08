@@ -187,7 +187,7 @@ function managerMenu() {
     [bt('k.today'), bt('k.absent')],
     [bt('k.week'), bt('k.month')],
     [bt('k.subscription'), bt('k.settings')],
-    [bt('k.lang'), bt('k.help')],
+    [bt('k.lang'), bt('k.help'), bt('k.hide')],
   ])
     .resize()
     .persistent();
@@ -197,7 +197,7 @@ function employeeMenu() {
   return Markup.keyboard([
     [bt('k.myToday')],
     [bt('k.mySettings'), bt('k.lang')],
-    [bt('k.help')],
+    [bt('k.help'), bt('k.hide')],
   ])
     .resize()
     .persistent();
@@ -610,6 +610,8 @@ export class TelegramService implements OnModuleInit {
       ['k.mySettings', (ctx) => showMySettings(ctx)],
       ['k.lang', (ctx) => showLang(ctx)],
       ['k.help', handleHelp],
+      // Pastki tugmalarni yopadi; /start yoki «Menyu» (buyruqlar) qaytaradi
+      ['k.hide', (ctx) => ctx.reply(bt('k.hidden'), Markup.removeKeyboard())],
     ];
     bot.on('text', async (ctx, next) => {
       const text = ctx.message.text.trim();
@@ -769,7 +771,7 @@ export class TelegramService implements OnModuleInit {
 
       const hospital = await this.prisma.hospital.findUnique({
         where: { id: hospitalId },
-        select: { name: true },
+        select: { name: true, logoUrl: true },
       });
       if (!hospital) return;
 
@@ -819,7 +821,7 @@ export class TelegramService implements OnModuleInit {
               amount: inv.amountMinor,
             },
           ],
-          photo_url: 'https://clinicuk24.com/icons/icon-192x192.png',
+          photo_url: this.invoicePhotoUrl(hospital.logoUrl),
           need_name: false,
           need_phone_number: false,
         };
@@ -1255,6 +1257,27 @@ export class TelegramService implements OnModuleInit {
   /** Bildirishnoma yuborishda: chat tili (tanlanmagan bo'lsa — o'zbekcha) */
   async localeOfChat(chatId: string): Promise<BotLocale> {
     return (await this.savedLocale(chatId)) ?? DEFAULT_BOT_LOCALE;
+  }
+
+  /**
+   * To'lov oynasidagi rasm: muassasa logosi (yuklangan bo'lsa), aks holda
+   * StaffPlusPRO logosi. Telegram rasmni o'zi yuklaydi — faqat ochiq https manzil.
+   */
+  private invoicePhotoUrl(logoUrl?: string | null): string {
+    const fallback = 'https://clinicuk24.com/icons/icon-512x512.png';
+    if (!logoUrl) return fallback;
+    if (logoUrl.startsWith('https://')) return logoUrl;
+    try {
+      // Backend'ning ochiq manzili (masalan https://api.clinicuk24.com)
+      const origin = new URL(
+        this.config.get<string>('TELEGRAM_WEBHOOK_URL') ?? '',
+      ).origin;
+      return origin.startsWith('https://') && logoUrl.startsWith('/')
+        ? origin + logoUrl
+        : fallback;
+    } catch {
+      return fallback;
+    }
   }
 
   /** fn ni chat tanlagan tilda ishga tushiradi */
