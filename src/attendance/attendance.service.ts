@@ -1378,17 +1378,19 @@ export class AttendanceService {
     //    ta'til (VACATION), kasallik (SICK) va bayram (HOLIDAY) kunidagi xodim
     //    quyidagi 4-bosqichga tushib "Grafik yo'q" bo'lib ko'rinardi.
     //    Endi grafik statusi to'g'ridan-to'g'ri davomat statusiga o'giriladi.
-    const scheduledMissing = await this.prisma.schedule.findMany({
-      where: {
-        date: workDate,
-        employeeId: { notIn: [...attendedIds] },
-        employee: empFilter,
-      },
+    //    Shu kunning barcha grafik yozuvlari olinadi (notIn o'rniga xotirada
+    //    ajratiladi): kelganlarning ham grafigi bor-yo'qligi kerak.
+    const daySchedules = await this.prisma.schedule.findMany({
+      where: { date: workDate, employee: empFilter },
       include: {
         shift: true,
         employee: { select: AttendanceService.DAILY_EMPLOYEE_SELECT },
       },
     });
+    const scheduledIds = new Set(daySchedules.map((s) => s.employeeId));
+    const scheduledMissing = daySchedules.filter(
+      (s) => !attendedIds.has(s.employeeId),
+    );
 
     const now = new Date();
     const absentVirtual = scheduledMissing.map((sch) => {
@@ -1445,7 +1447,15 @@ export class AttendanceService {
       };
     });
 
-    const allVirtual = [...records, ...absentVirtual];
+    // hasSchedule: kelgan xodim grafiksiz kelgan bo'lishi mumkin — "Keldi"
+    // fakt, "Grafik yo'q" esa rejalashtirish holati (ikkalasi alohida sanaladi)
+    const allVirtual = [
+      ...records.map((r) => ({
+        ...r,
+        hasSchedule: !!r.scheduleId || scheduledIds.has(r.employeeId),
+      })),
+      ...absentVirtual.map((r) => ({ ...r, hasSchedule: true })),
+    ];
 
     // 4. Grafik yozuvi umuman yo'q xodimlar — haqiqiy "Grafik yo'q".
     //    (Dam olish / ta'til / kasallik yuqoridagi 2-bosqichda hal qilindi)
@@ -1491,6 +1501,7 @@ export class AttendanceService {
       updatedAt: workDate,
       employee: emp,
       schedule: null,
+      hasSchedule: false,
     }));
 
     return [...allVirtual, ...noScheduleVirtual].sort((a, b) =>

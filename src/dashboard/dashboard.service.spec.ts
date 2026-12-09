@@ -96,17 +96,32 @@ describe('DashboardService excused lateness', () => {
       const prisma: any = {
         employee: { count: jest.fn().mockResolvedValue(10) },
         attendanceRecord: {
+          // 5 kelgan, shundan 2 tasi grafiksiz (scheduleId: null)
           count: jest.fn(async ({ where }: any) =>
-            where.status === 'ABSENT' ? 1 : where.status?.in ? 5 : 0,
+            where.status === 'ABSENT'
+              ? 1
+              : where.scheduleId === null
+                ? 2
+                : where.status?.in
+                  ? 5
+                  : 0,
           ),
           findMany: jest.fn().mockResolvedValue([]),
         },
         payrollRecord: {
           aggregate: jest.fn().mockResolvedValue({ _sum: { netSalary: 0 } }),
         },
-        schedule: { findMany: jest.fn().mockResolvedValue(schedules) },
+        schedule: {
+          findMany: jest.fn().mockResolvedValue(schedules),
+          count: jest.fn().mockResolvedValue(6),
+        },
       };
       const s = await new DashboardService(prisma).getOverview();
+      expect(s.todayScheduled).toBe(6);
+      expect(s.todayNoSchedule).toBe(4); // 10 xodim − 6 grafikli
+      expect(s.todayNoScheduleCame).toBe(2);
+      // Foiz faqat grafiklilar: 3 kelgan / (3 + 2 kelmagan) = 60%
+      expect(s.attendanceRate).toBe(60);
       // 1 ta ABSENT yozuvi + 1 ta boshlangan smena (e2 — Rejada, sanalmaydi)
       expect(s.todayAbsent).toBe(2);
       expect(s.todayUpcoming).toBe(1);

@@ -66,6 +66,8 @@ export class DashboardService {
       todayAttendances,
       todayAbsentRecords,
       todayIncompleteCount,
+      todayScheduledCount,
+      noScheduleCameCount,
     ] = await Promise.all([
       this.prisma.employee.count({ where: empFilter }),
 
@@ -114,6 +116,19 @@ export class DashboardService {
       this.prisma.attendanceRecord.count({
         where: { workDate: today, status: 'INCOMPLETE', employee: empFilter },
       }),
+      // Bugun grafik yozuvi bor xodimlar (har qanday status; (xodim, sana) unikal)
+      this.prisma.schedule.count({
+        where: { date: today, employee: empFilter },
+      }),
+      // Grafigi yo'q, lekin kelganlar — foizga kirmaydi
+      this.prisma.attendanceRecord.count({
+        where: {
+          workDate: today,
+          status: { in: ['PRESENT', 'LATE', 'LATE_EARLY', 'EARLY_LEAVE'] },
+          scheduleId: null,
+          employee: { ...empFilter, schedules: { none: { date: today } } },
+        },
+      }),
     ]);
 
     const { upcoming, started } = await this.notCheckedInToday(
@@ -129,8 +144,10 @@ export class DashboardService {
     // lekin hali yozuvi yo'qlar. Ilgari "rejadagi − kelgan" ayirmasi edi:
     // grafiksiz kelganlar haqiqiy kelmaganlarni "yeb qo'yib" 0 chiqarardi.
     const todayAbsentCount = todayAbsentRecords + started.length;
+    // Foiz faqat grafigi borlar ichida: grafiksiz kelganlar "100%" yasamaydi
+    const presentScheduled = todayPresentCount - noScheduleCameCount;
     const total =
-      todayPresentCount + todayAbsentCount + (todayIncompleteCount ?? 0);
+      presentScheduled + todayAbsentCount + (todayIncompleteCount ?? 0);
 
     // Bugun rejada bor, smenasi boshlangan, lekin kelmagan xodimlar (max 20 ta)
     const absentScheduled = started.slice(0, 20);
@@ -160,7 +177,13 @@ export class DashboardService {
       todayLate: todayLateCount,
       todayLunchLate: todayLunchLateCount,
       attendanceRate:
-        total > 0 ? Math.round((todayPresentCount / total) * 100) : 0,
+        total > 0 ? Math.round((presentScheduled / total) * 100) : 0,
+      /** Bugun grafigi bor xodimlar. 0 bo'lsa kelmagan/kechikkanni aniqlab bo'lmaydi */
+      todayScheduled: todayScheduledCount,
+      /** Grafigi yo'q xodimlar (kelgan-kelmaganidan qat'i nazar) */
+      todayNoSchedule: Math.max(0, totalEmployees - todayScheduledCount),
+      /** Shundan bugun kelganlar */
+      todayNoScheduleCame: noScheduleCameCount,
       monthlyPayrollTotal: Number(monthlyPayroll._sum.netSalary || 0),
       todayAttendances: [
         ...todayAttendances.map((a) => ({

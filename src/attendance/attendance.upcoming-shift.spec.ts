@@ -194,6 +194,47 @@ describe('Smenasi hali boshlanmagan xodim "Kelmadi" emas', () => {
       }),
     );
   });
+
+  it("hasSchedule: grafiksiz kelgan 'Keldi', lekin grafigi yo'q deb belgilanadi", async () => {
+    jest.useFakeTimers({ now: at('2026-10-17', '16:00') });
+    const rec = (employeeId: string) => ({
+      id: `r-${employeeId}`,
+      employeeId,
+      scheduleId: null, // check-in grafikka bog'lanmagan
+      status: 'PRESENT',
+      employee: employee(employeeId),
+    });
+    const { service, prisma } = setup(
+      [
+        {
+          id: 's1',
+          employeeId: 'linked-later',
+          status: 'WORKING',
+          shift: DAY,
+          employee: employee('linked-later'),
+        },
+      ],
+      [rec('no-plan'), rec('linked-later')],
+    );
+    prisma.employee.findMany.mockResolvedValue(
+      ['no-plan', 'linked-later', 'nobody'].map(employee),
+    );
+    const rows = await service.getDailyAttendance('2026-10-17');
+    const by = Object.fromEntries(rows.map((r: any) => [r.employeeId, r]));
+    expect(rows).toHaveLength(3);
+    expect(by['no-plan']).toMatchObject({
+      status: 'PRESENT',
+      hasSchedule: false,
+    });
+    expect(by['linked-later']).toMatchObject({
+      status: 'PRESENT',
+      hasSchedule: true,
+    });
+    expect(by['nobody']).toMatchObject({
+      status: 'NO_SCHEDULE',
+      hasSchedule: false,
+    });
+  });
 });
 
 describe('Bo‘sh smena smena boshlangandan keyin berilgan bo‘lsa', () => {
