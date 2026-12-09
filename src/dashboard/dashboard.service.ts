@@ -9,6 +9,36 @@ import { isAwaitingCheckIn } from '../common/utils/shift-timing.util';
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Bugun grafigi WORKING, lekin davomat yozuvi yo'q xodimlar: smenasi hali
+   * boshlanmaganlar (`upcoming`, "Rejada") va boshlanganlar (`started`,
+   * "Kelmadi" — 21:00 cron hali ABSENT yozmagan).
+   */
+  private async notCheckedInToday(today: Date, now: Date, empFilter: object) {
+    const rows = await this.prisma.schedule.findMany({
+      where: {
+        date: today,
+        status: 'WORKING',
+        // Davomat yozuvi xodim bo'yicha tekshiriladi: check-in grafikka
+        // bog'lanmagan bo'lishi ham mumkin (scheduleId bo'sh).
+        employee: { ...empFilter, attendances: { none: { workDate: today } } },
+      },
+      include: {
+        shift: { select: { startTime: true, graceMinutes: true } },
+        employee: { include: { department: true } },
+      },
+      orderBy: { employee: { fullName: 'asc' } },
+    });
+    const upcoming = rows.filter((sch) =>
+      isAwaitingCheckIn(today, sch.shift, now, sch.expectedStartAt),
+    );
+    const upcomingIds = new Set(upcoming.map((sch) => sch.employeeId));
+    return {
+      upcoming,
+      started: rows.filter((sch) => !upcomingIds.has(sch.employeeId)),
+    };
+  }
+
   // ─── Overview ─────────────────────────────────────────────────────────────
   async getOverview(params?: { date?: string; hospitalId?: string }) {
     const today = params?.date
@@ -34,7 +64,7 @@ export class DashboardService {
       todayLunchLateCount,
       monthlyPayroll,
       todayAttendances,
-      scheduledTodayCount,
+      todayAbsentRecords,
       todayIncompleteCount,
     ] = await Promise.all([
       this.prisma.employee.count({ where: empFilter }),
@@ -77,57 +107,33 @@ export class DashboardService {
         take: 50,
       }),
 
-      // Bugun ish rejasi bor hodimlar soni
-      this.prisma.schedule.count({
-        where: { date: today, status: 'WORKING', employee: empFilter },
+      // 21:00 cron (yoki qo'lda) "Kelmadi" deb yozilganlar
+      this.prisma.attendanceRecord.count({
+        where: { workDate: today, status: 'ABSENT', employee: empFilter },
       }),
       this.prisma.attendanceRecord.count({
         where: { workDate: today, status: 'INCOMPLETE', employee: empFilter },
       }),
     ]);
 
-    // Bugun ishlashi kerak, lekin davomat yozuvi yo'q xodimlar. Smenasi
-    // hali boshlanmaganlar (masalan 20:00 dagi kechki smena) "Kelmadi"
-    // emas — ular alohida "Rejada" sanaladi.
-    const notCheckedIn = await this.prisma.schedule.findMany({
-      where: {
-        date: today,
-        status: 'WORKING',
-        // Davomat yozuvi xodim bo'yicha tekshiriladi: check-in grafikka
-        // bog'lanmagan bo'lishi ham mumkin (scheduleId bo'sh).
-        employee: { ...empFilter, attendances: { none: { workDate: today } } },
-      },
-      include: {
-        shift: { select: { startTime: true, graceMinutes: true } },
-        employee: { include: { department: true } },
-      },
-      orderBy: { employee: { fullName: 'asc' } },
-    });
-    const upcoming = notCheckedIn.filter((sch) =>
-      isAwaitingCheckIn(today, sch.shift, now, sch.expectedStartAt),
+    const { upcoming, started } = await this.notCheckedInToday(
+      today,
+      now,
+      empFilter,
     );
 
-    // Kelmagan = bugun rejada bor - kelgan - smenasi hali boshlanmagan
-    // Agar jadval yo'q bo'lsa, jami xodimlar - kelgan
-    const expectedToday =
-      scheduledTodayCount > 0
-        ? scheduledTodayCount - upcoming.length
-        : totalEmployees;
     const todayLateCount = todayLateRecords.filter(
       (record) => unexcusedLate(record) > 0,
     ).length;
-    const todayAbsentCount = Math.max(
-      0,
-      expectedToday - todayPresentCount - (todayIncompleteCount ?? 0),
-    );
+    // Davomat sahifasi bilan bir xil: ABSENT yozuvlari + smenasi boshlangan,
+    // lekin hali yozuvi yo'qlar. Ilgari "rejadagi − kelgan" ayirmasi edi:
+    // grafiksiz kelganlar haqiqiy kelmaganlarni "yeb qo'yib" 0 chiqarardi.
+    const todayAbsentCount = todayAbsentRecords + started.length;
     const total =
       todayPresentCount + todayAbsentCount + (todayIncompleteCount ?? 0);
 
     // Bugun rejada bor, smenasi boshlangan, lekin kelmagan xodimlar (max 20 ta)
-    const upcomingIds = new Set(upcoming.map((sch) => sch.employeeId));
-    const absentScheduled = notCheckedIn
-      .filter((sch) => !upcomingIds.has(sch.employeeId))
-      .slice(0, 20);
+    const absentScheduled = started.slice(0, 20);
 
     const absentAttendances = absentScheduled.map((sch) => ({
       id: `absent-${sch.employeeId}`,
@@ -289,12 +295,30 @@ export class DashboardService {
       },
     });
 
+    // Joriy oy: bugun smenasi boshlanib kelmaganlar hali ABSENT yozuvi emas
+    // (cron 21:00 da) — ular ham "Kelmadi"ga qo'shiladi (overview bilan bir xil)
+    const now = new Date();
+    const today = DateUtil.startOfDay(now);
+    const noShowByDept: Record<string, number> = {};
+    if (today >= start && today <= end) {
+      const { started } = await this.notCheckedInToday(today, now, {
+        firedAt: null,
+        ...hospitalFilter,
+      });
+      for (const sch of started) {
+        const id = sch.employee.departmentId;
+        if (id) noShowByDept[id] = (noShowByDept[id] ?? 0) + 1;
+      }
+    }
+
     return depts.map((d) => {
       const allRecords = d.employees.flatMap((e) => e.attendances);
       const present = allRecords.filter((r) =>
         ['PRESENT', 'LATE', 'EARLY_LEAVE', 'LATE_EARLY'].includes(r.status),
       ).length;
-      const absent = allRecords.filter((r) => r.status === 'ABSENT').length;
+      const absent =
+        allRecords.filter((r) => r.status === 'ABSENT').length +
+        (noShowByDept[d.id] ?? 0);
       const late = allRecords.filter(
         (r) =>
           ['LATE', 'LATE_EARLY'].includes(r.status) && unexcusedLate(r) > 0,
