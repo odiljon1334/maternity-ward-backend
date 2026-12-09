@@ -5,6 +5,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
+import { TotpService } from './totp.service';
 import { MailModule } from '../mail/mail.module';
 import { TelegramModule } from '../telegram/telegram.module';
 
@@ -23,7 +24,7 @@ import { TelegramModule } from '../telegram/telegram.module';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy, TotpService],
   exports: [JwtModule, AuthService],
 })
 export class AuthModule {}

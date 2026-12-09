@@ -69,4 +69,56 @@ describe('AuthController browser session cookie', () => {
       expect.objectContaining({ domain: 'clinicuk24.com' }),
     );
   });
+
+  it("SUPER_ADMIN: paroldan keyin cookie yo'q, faqat challenge; kod to'g'ri bo'lsa cookie", async () => {
+    process.env.FRONTEND_URL = 'https://clinicuk24.com';
+    const totp = { challengeToken: 'ch', setup: null };
+    const authService = {
+      login: jest.fn().mockResolvedValue({ totp }),
+      verifyTotp: jest
+        .fn()
+        .mockResolvedValue({ accessToken: 'sa-token', user: { id: 'sa' } }),
+    };
+    const controller = new AuthController(authService as any);
+    const req = {
+      hostname: 'clinicuk24.com',
+      headers: {},
+      ip: '127.0.0.1',
+    } as any;
+    const res = { cookie: jest.fn(), clearCookie: jest.fn() } as any;
+
+    expect(
+      await controller.login({ username: 'super', password: 'pass' }, req, res),
+    ).toEqual({ totp });
+    expect(res.cookie).not.toHaveBeenCalled();
+
+    expect(
+      await controller.totp({ challengeToken: 'ch', code: '123456' }, req, res),
+    ).toEqual({ user: { id: 'sa' } });
+    expect(authService.verifyTotp).toHaveBeenCalledWith(
+      'ch',
+      '123456',
+      '127.0.0.1',
+    );
+    expect(res.cookie).toHaveBeenCalledWith(
+      'access_token',
+      'sa-token',
+      expect.objectContaining({ httpOnly: true }),
+    );
+  });
+
+  it('SUPER_ADMIN mobil ilovaga kira olmaydi (challenge ham berilmaydi)', async () => {
+    const authService = {
+      login: jest
+        .fn()
+        .mockResolvedValue({ totp: { challengeToken: 'ch', setup: null } }),
+    };
+    const controller = new AuthController(authService as any);
+    await expect(
+      controller.mobileLogin({ username: 'super', password: 'pass' }, {
+        headers: {},
+        ip: '1',
+      } as any),
+    ).rejects.toThrow('Mobil ilova');
+  });
 });

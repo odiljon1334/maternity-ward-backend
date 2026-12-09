@@ -31,7 +31,8 @@
     "db:seed": "ts-node prisma/seed.ts",
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset --force && npm run db:seed",
-    "test:hik-person-queue": "node -r ts-node/register/transpile-only test/hik-person-queue.integration.ts"
+    "test:hik-person-queue": "node -r ts-node/register/transpile-only test/hik-person-queue.integration.ts",
+    "totp:reset": "node prisma/totp-reset.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^10.0.0",
@@ -66,6 +67,7 @@
     "passport-jwt": "^4.0.1",
     "pdfkit": "^0.18.0",
     "prisma": "^6.19.2",
+    "qrcode": "^1.5.4",
     "redis": "^5.11.0",
     "reflect-metadata": "^0.2.0",
     "resend": "^6.28.1",
@@ -90,6 +92,7 @@
     "@types/node": "^20.3.1",
     "@types/passport-jwt": "^4.0.1",
     "@types/pdfkit": "^0.17.6",
+    "@types/qrcode": "^1.5.6",
     "@types/supertest": "^6.0.0",
     "@types/uuid": "^10.0.0",
     "@types/web-push": "^3.6.4",

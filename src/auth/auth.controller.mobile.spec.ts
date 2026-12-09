@@ -19,13 +19,10 @@ describe('AuthController — mobil ilova login', () => {
 
   it('audit IP mijoz yuborgan sarlavhadan emas, tekshirilgan req.ip dan olinadi', async () => {
     const { controller, authService } = make('EMPLOYEE');
-    await controller.mobileLogin(
-      { username: 'a', password: 'b' },
-      {
-        ip: '203.0.113.10',
-        headers: { 'x-forwarded-for': '74.125.210.103' },
-      } as any,
-    );
+    await controller.mobileLogin({ username: 'a', password: 'b' }, {
+      ip: '203.0.113.10',
+      headers: { 'x-forwarded-for': '74.125.210.103' },
+    } as any);
     expect(authService.login).toHaveBeenCalledWith(
       { username: 'a', password: 'b' },
       '203.0.113.10',

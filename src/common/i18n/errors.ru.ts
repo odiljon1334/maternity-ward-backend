@@ -7,6 +7,11 @@
 export const ERRORS_RU: Record<string, string> = {
   // konstantalar orqali ishlatiladiganlar (skaner ko'rmaydi)
   "Login yoki parol noto'g'ri": 'Неверный логин или пароль',
+  'Tasdiqlash vaqti tugadi. Login va parolni qaytadan kiriting.':
+    'Время подтверждения истекло. Введите логин и пароль заново.',
+  "Kod noto'g'ri yoki eskirgan": 'Неверный или устаревший код',
+  'Ikki bosqichli kirish sozlanmagan': 'Двухэтапный вход не настроен',
+  "Kod 6 ta raqamdan iborat bo'lishi kerak": 'Код должен состоять из 6 цифр',
   "Joylashuv aniqligi yetarli emas (±75m dan yaxshi bo'lishi kerak). Ochiq joyga chiqib qayta urinib ko'ring yoki nuqtani xaritadan tanlang.":
     'Недостаточная точность местоположения (должна быть лучше ±75 м). Выйдите на открытое место и повторите попытку или выберите точку на карте.',
   'Ichki server xatosi': 'Внутренняя ошибка сервера',

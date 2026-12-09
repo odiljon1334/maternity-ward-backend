@@ -22,9 +22,11 @@ import { Response } from 'express';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import {
   AuthAttemptThrottle,
+  TotpAttemptThrottle,
   AuthenticatedUserThrottle,
 } from '../common/throttle/auth-throttle';
 import { AuthService } from './auth.service';
+import { VerifyTotpDto } from './dto/verify-totp.dto';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -57,8 +59,27 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.login(dto, getIp(req));
+    // SUPER_ADMIN: sessiya hali yo'q — Authenticator kodi kutiladi
+    if ('totp' in result) return { totp: result.totp };
     this.setSessionCookie(req, res, result.accessToken);
     // JWT JavaScript javobiga qaytarilmaydi — uni faqat HttpOnly cookie olib yuradi.
+    return { user: result.user };
+  }
+
+  /** SUPER_ADMIN 2-qadami: challenge + Authenticator kodi → cookie */
+  @TotpAttemptThrottle()
+  @Post('totp')
+  async totp(
+    @Body() dto: VerifyTotpDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.verifyTotp(
+      dto.challengeToken,
+      dto.code,
+      getIp(req),
+    );
+    this.setSessionCookie(req, res, result.accessToken);
     return { user: result.user };
   }
 
@@ -71,7 +92,7 @@ export class AuthController {
   @Post('mobile/login')
   async mobileLogin(@Body() dto: LoginDto, @Req() req: Request) {
     const result = await this.authService.login(dto, getIp(req));
-    if (result.user.role !== UserRole.EMPLOYEE) {
+    if ('totp' in result || result.user.role !== UserRole.EMPLOYEE) {
       throw new ForbiddenException(
         'Mobil ilova hozircha faqat xodimlar uchun. Rahbarlar veb-saytdan foydalanadi.',
       );

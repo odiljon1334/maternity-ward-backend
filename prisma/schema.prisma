@@ -351,6 +351,13 @@ model User {
   phone     String?
   avatarUrl String?
 
+  // Ikki bosqichli kirish (TOTP, Google Authenticator) — faqat SUPER_ADMIN.
+  // totpSecret AES-256-GCM bilan shifrlangan (TOTP_ENC_KEY), totpLastStep
+  // oxirgi qabul qilingan 30 soniyalik qadam: bir kod ikki marta o'tmaydi.
+  totpSecret    String?
+  totpEnabledAt DateTime?
+  totpLastStep  Int?
+
   // Platforma rollari (SUPER_ADMIN/MINISTRY/ASSISTANT_ADMIN) uchun null;
   // tenant rollari (ADMIN/DIRECTOR/DEPARTMENT_HEAD/EMPLOYEE) uchun majburiy
   hospitalId String?

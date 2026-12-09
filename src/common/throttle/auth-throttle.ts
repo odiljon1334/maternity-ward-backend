@@ -1,5 +1,7 @@
 import { applyDecorators, UseGuards } from '@nestjs/common';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { JwtService } from '@nestjs/jwt';
+import { verifyChallenge } from '../../auth/totp.service';
 
 /**
  * Login va parol bilan bog'liq so'rovlar uchun cheklovlar.
@@ -20,6 +22,8 @@ import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 export const AUTH_THROTTLE_TTL_MS = 900_000; // 15 daqiqa
 /** Bitta login uchun bitta IP dan 15 daqiqadagi urinishlar */
 export const LOGIN_ATTEMPTS_PER_ACCOUNT = 10;
+/** SUPER_ADMIN: bitta hisobga 15 daqiqada Authenticator kodi urinishlari */
+export const TOTP_ATTEMPTS_PER_ACCOUNT = 5;
 /** Bitta IP dan 15 daqiqadagi barcha login urinishlari (katta shifoxona NAT) */
 export const LOGIN_ATTEMPTS_PER_IP = 200;
 
@@ -53,6 +57,26 @@ export function ipAndUsernameTracker(req: Record<string, any>): string {
   return username
     ? `ip:${clientIp(req)}|user:${username}`
     : `ip:${clientIp(req)}`;
+}
+
+const challengeJwt = new JwtService();
+
+/**
+ * TOTP: hisob bo'yicha (IP emas) — IP almashtirib 6 xonali kodni terib
+ * chiqib bo'lmaydi. Tracker challenge imzosini TEKSHIRADI: soxta token bilan
+ * boshqa hisobning limitini to'ldirib, adminni bloklab bo'lmaydi.
+ */
+export function totpChallengeTracker(req: Record<string, any>): string {
+  const token = req?.body?.challengeToken;
+  const secret = process.env.JWT_SECRET;
+  if (typeof token === 'string' && secret) {
+    try {
+      return `totp:${verifyChallenge(challengeJwt, secret, token).sub}`;
+    } catch {
+      /* yaroqsiz — IP bo'yicha, handler baribir rad etadi */
+    }
+  }
+  return `ip:${clientIp(req)}`;
 }
 
 /** Tizimga kirgan foydalanuvchi bo'yicha (JwtAuthGuard'dan keyin). */
@@ -96,5 +120,21 @@ export function AuthenticatedUserThrottle(limit: number) {
       },
     }),
     SkipThrottle({ public: true, loginIp: true }),
+  );
+}
+
+/** SUPER_ADMIN Authenticator kodi: hisobga 15 daqiqada 5 urinish + IP umumiy chegarasi */
+export function TotpAttemptThrottle() {
+  return applyDecorators(
+    UseGuards(ThrottlerGuard),
+    Throttle({
+      login: {
+        ttl: AUTH_THROTTLE_TTL_MS,
+        limit: TOTP_ATTEMPTS_PER_ACCOUNT,
+        getTracker: totpChallengeTracker,
+      },
+      loginIp: { ttl: AUTH_THROTTLE_TTL_MS, limit: LOGIN_ATTEMPTS_PER_IP },
+    }),
+    SkipThrottle({ public: true }),
   );
 }

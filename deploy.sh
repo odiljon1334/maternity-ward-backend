@@ -112,7 +112,7 @@ if [ ! -f "$BACKEND_DIR/.env.prod" ]; then
 fi
 
 # Muhim env varlarni tekshirish
-required_vars=("POSTGRES_PASSWORD" "JWT_SECRET" "FRONTEND_URL" "NEXT_PUBLIC_API_URL")
+required_vars=("POSTGRES_PASSWORD" "JWT_SECRET" "TOTP_ENC_KEY" "FRONTEND_URL" "NEXT_PUBLIC_API_URL")
 for var in "${required_vars[@]}"; do
     value=$(grep "^$var=" "$BACKEND_DIR/.env.prod" | cut -d '=' -f2-)
     if [ -z "$value" ] || [[ "$value" == *"REPLACE"* ]] || [[ "$value" == *"YOUR_"* ]]; then

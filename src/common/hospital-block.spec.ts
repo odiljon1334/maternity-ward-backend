@@ -48,6 +48,7 @@ describe('Muassasa bloki (admin)', () => {
           hospitalId: null,
           passwordHash,
           hospital: null,
+          totpEnabledAt: new Date(),
         },
       ];
       const prisma: any = {
@@ -66,6 +67,7 @@ describe('Muassasa bloki (admin)', () => {
         {} as any,
         {} as any,
         { get: () => undefined } as any,
+        { signChallenge: () => 'challenge' } as any,
       );
     });
 
@@ -88,10 +90,10 @@ describe('Muassasa bloki (admin)', () => {
       expect(error.message).not.toContain('bloklangan');
     });
 
-    it('SUPER_ADMIN kiraveradi', async () => {
+    it('SUPER_ADMIN blokka tushmaydi — Authenticator qadamiga o‘tadi', async () => {
       await expect(
         service.login({ username: 'superadmin', password: 'togri-parol' }),
-      ).resolves.toMatchObject({ accessToken: 'jwt' });
+      ).resolves.toMatchObject({ totp: { challengeToken: 'challenge' } });
     });
   });
 

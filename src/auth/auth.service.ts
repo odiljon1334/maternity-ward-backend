@@ -5,6 +5,8 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -26,13 +28,20 @@ import { processAndSavePhoto } from '../common/utils/image.util';
 import { UPLOAD_DIR } from '../common/constants';
 import * as path from 'path';
 import * as fs from 'fs';
-import { UserRole } from '@prisma/client';
+import { Prisma, UserRole } from '@prisma/client';
 import {
   hospitalBlockedException,
   isUserLockedByHospitalBlock,
 } from '../common/utils/hospital-access.util';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
+import { TotpService, challengeExpired } from './totp.service';
+import {
+  generateTotpSecret,
+  otpauthUrl,
+  qrSvg,
+  verifyTotp as checkTotpCode,
+} from './totp';
 
 /** Bitta OTP kodga noto'g'ri urinishlar chegarasi */
 const RESET_OTP_MAX_ATTEMPTS = 5;
@@ -43,6 +52,27 @@ const INVALID_CREDENTIALS_MESSAGE = "Login yoki parol noto'g'ri";
 /** Mavjud bo'lmagan login uchun ham bcrypt ishlaydi (javob vaqti bir xil) */
 const DUMMY_PASSWORD_HASH =
   '$2b$12$0WGTNJ1/6PVfFp4uBt9xgOBMagU1/hWMFgJNDTPjq4s63YrI9uapq';
+/** Login javobidagi user bilan birga olinadigan bog'lamalar */
+const LOGIN_INCLUDE = {
+  hospital: {
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      gpsLat: true,
+      gpsLng: true,
+      gpsRadius: true,
+      isBlocked: true,
+    },
+  },
+  employee: {
+    include: { department: true, position: true },
+  },
+} as const;
+type LoginUser = Prisma.UserGetPayload<{ include: typeof LOGIN_INCLUDE }>;
+
+const TOTP_INVALID_MESSAGE = "Kod noto'g'ri yoki eskirgan";
+
 /** Mobil sessiya: login'dan keyin refresh bilan uzaytirishning mutlaq chegarasi */
 const DEFAULT_MOBILE_SESSION_MAX_DAYS = 90;
 
@@ -55,6 +85,9 @@ export class AuthService {
     private readonly mailService: MailService,
     private readonly telegramService: TelegramService,
     private readonly config: ConfigService,
+    // AuthModule'da doim bor (TOTP_ENC_KEY'siz ilova ishga tushmaydi);
+    // faqat AuthService'ni to'g'ridan-to'g'ri yaratadigan unit testlarda yo'q
+    @Optional() private readonly totp?: TotpService,
   ) {}
 
   // ─────────────────────────────────────────────────────────
@@ -148,22 +181,7 @@ export class AuthService {
   async login(dto: LoginDto, ip?: string) {
     const user = await this.prisma.user.findUnique({
       where: { username: dto.username },
-      include: {
-        hospital: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-            gpsLat: true,
-            gpsLng: true,
-            gpsRadius: true,
-            isBlocked: true,
-          },
-        },
-        employee: {
-          include: { department: true, position: true },
-        },
-      },
+      include: LOGIN_INCLUDE,
     });
 
     // Foydalanuvchi topilmadi. Javob matni va vaqti noto'g'ri paroldan farq
@@ -229,6 +247,14 @@ export class AuthService {
       throw hospitalBlockedException();
     }
 
+    // SUPER_ADMIN: paroldan keyin Authenticator kodi ham so'raladi
+    if (user.role === UserRole.SUPER_ADMIN) return this.totpChallenge(user);
+
+    return this.issueSession(user, ip);
+  }
+
+  /** Parol (va kerak bo'lsa TOTP) tekshirilgandan keyin sessiya beradi */
+  private issueSession(user: LoginUser, ip?: string) {
     const payload = {
       sub: user.id,
       role: user.role,
@@ -270,6 +296,117 @@ export class AuthService {
         employee: user.employee,
       },
     };
+  }
+
+  private requireTotp(): TotpService {
+    // Yopiq holda xato: TOTP xizmati bo'lmasa SUPER_ADMIN umuman kira olmaydi
+    if (!this.totp) {
+      throw new ServiceUnavailableException(
+        'Ikki bosqichli kirish sozlanmagan',
+      );
+    }
+    return this.totp;
+  }
+
+  /**
+   * SUPER_ADMIN paroli to'g'ri: cookie berilmaydi, 5 daqiqalik challenge
+   * qaytadi. Authenticator hali ulanmagan bo'lsa — QR ham (ulangach boshqa
+   * ko'rsatilmaydi, qayta ulash faqat serverda: npm run totp:reset).
+   */
+  private async totpChallenge(user: LoginUser) {
+    const totp = this.requireTotp();
+    let setup: { secret: string; otpauthUrl: string; qrSvg: string } | null =
+      null;
+    if (!user.totpEnabledAt) {
+      let sealed = user.totpSecret;
+      if (!sealed) {
+        // Bir vaqtda ikki login bo'lsa ham sir bitta bo'lib qoladi
+        await this.prisma.user.updateMany({
+          where: { id: user.id, totpSecret: null },
+          data: { totpSecret: totp.box.encrypt(generateTotpSecret()) },
+        });
+        sealed = (
+          await this.prisma.user.findUniqueOrThrow({
+            where: { id: user.id },
+            select: { totpSecret: true },
+          })
+        ).totpSecret!;
+      }
+      const secret = totp.box.decrypt(sealed);
+      const url = otpauthUrl(secret, user.username);
+      setup = { secret, otpauthUrl: url, qrSvg: await qrSvg(url) };
+    }
+    return {
+      totp: { challengeToken: totp.signChallenge(user.id), setup },
+    } as const;
+  }
+
+  /** 2-qadam: challenge + Authenticator kodi → sessiya */
+  async verifyTotp(challengeToken: string, code: string, ip?: string) {
+    const totp = this.requireTotp();
+    const challenge = totp.verifyChallenge(challengeToken);
+    const user = await this.prisma.user.findUnique({
+      where: { id: challenge.sub },
+      include: LOGIN_INCLUDE,
+    });
+    // Challenge'dan keyin hisob bloklangan, roli yoki paroli o'zgargan bo'lsa — yaroqsiz
+    if (
+      !user ||
+      user.role !== UserRole.SUPER_ADMIN ||
+      user.status !== 'ACTIVE' ||
+      !user.totpSecret ||
+      (user.credentialsChangedAt &&
+        challenge.iat < Math.floor(user.credentialsChangedAt.getTime() / 1000))
+    ) {
+      throw challengeExpired();
+    }
+
+    const fail = () => {
+      this.auditLog.log({
+        userId: user.id,
+        action: 'LOGIN_FAILED',
+        entity: 'User',
+        entityId: user.id,
+        details: { username: user.username, reason: 'totp_invalid' },
+        ip,
+      });
+      return new UnauthorizedException(TOTP_INVALID_MESSAGE);
+    };
+
+    const step = checkTotpCode(
+      totp.box.decrypt(user.totpSecret),
+      code,
+      new Date(),
+      user.totpLastStep,
+    );
+    if (step === null) throw fail();
+
+    const firstEnable = !user.totpEnabledAt;
+    // Atomik: parallel so'rovda bir xil kod ikki marta o'tmaydi
+    const { count } = await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        totpSecret: user.totpSecret,
+        OR: [{ totpLastStep: null }, { totpLastStep: { lt: step } }],
+      },
+      data: {
+        totpLastStep: step,
+        totpEnabledAt: user.totpEnabledAt ?? new Date(),
+      },
+    });
+    if (count !== 1) throw fail();
+
+    if (firstEnable) {
+      this.auditLog.log({
+        userId: user.id,
+        action: 'TOTP_ENABLED',
+        entity: 'User',
+        entityId: user.id,
+        details: { username: user.username },
+        ip,
+      });
+    }
+    return this.issueSession(user, ip);
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto, ip?: string) {
