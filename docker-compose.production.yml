@@ -179,6 +179,8 @@ services:
         NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST:-/spx}
         # Source map yuklash (personal API key, error tracking write) — berilmasa o'chiq
         POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
+        # deploy.sh frontend repo'ning git SHA'sini beradi (PostHog reliz)
+        POSTHOG_RELEASE_VERSION: ${FRONTEND_GIT_SHA:-}
     container_name: maternity_frontend
     restart: always
     environment:

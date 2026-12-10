@@ -129,6 +129,8 @@ git reset --hard origin/main
 cd "$FRONTEND_DIR"
 git fetch origin main
 git reset --hard origin/main
+# PostHog error tracking relizi: source map'lar shu commit'ga biriktiriladi
+export FRONTEND_GIT_SHA="$(git rev-parse HEAD)"
 # Compose fayli va yagona production .env.prod backend repo ichida.
 # Frontend yangilangach shu yerga qaytmasak Docker Compose frontend papkasidan
 # .env.prod qidiradi va build boshlanishidan oldin to'xtaydi.
