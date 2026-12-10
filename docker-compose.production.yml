@@ -177,6 +177,8 @@ services:
         NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: ${NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN:-}
         # /spx — nginx'dagi PostHog reverse proxy (reklama bloklovchilardan himoya)
         NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST:-/spx}
+        # Source map yuklash (personal API key, error tracking write) — berilmasa o'chiq
+        POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
     container_name: maternity_frontend
     restart: always
     environment:
