@@ -10,9 +10,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SchedulePlanningService } from '../schedule-planning/schedule-planning.service';
 import { DateUtil, TZ } from '../common/utils/date.util';
 import { shiftStartAt } from '../common/utils/shift-timing.util';
+import { periodLabel } from '../payments/billing.util';
 
 type RiskLevel = 'CRITICAL' | 'WARNING' | 'SAFE';
-type OperationalMode = 'STANDARD' | 'POST_COVERAGE' | 'FLEXIBLE';
 
 type Candidate = {
   employeeId: string;
@@ -374,7 +374,7 @@ export class OperationalCenterService {
           unitName: post.name,
           departmentName: post.department.name,
           title: 'Joriy oy uchun post reja yaratilmagan',
-          description: `${post.department.name} bo‘limidagi ushbu post uchun ${now.format('MMMM YYYY')} grafigi yo‘q.`,
+          description: `${post.department.name} bo‘limidagi ushbu post uchun ${periodLabel(now.format('YYYY-MM'))} grafigi yo‘q.`,
           evidence: [
             { label: 'Post', value: post.name },
             { label: 'Oy', value: now.format('MM.YYYY') },

@@ -1344,7 +1344,7 @@ export class PayrollService {
         .fillColor(COLORS.muted)
         .font('Helvetica')
         .fontSize(8)
-        .text('Direktor imzosi:', 62, y + 10);
+        .text('Bosh vrach imzosi:', 62, y + 10);
       doc
         .moveTo(62, y + 38)
         .lineTo(62 + sigW - 20, y + 38)

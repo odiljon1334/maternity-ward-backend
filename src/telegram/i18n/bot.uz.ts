@@ -160,7 +160,7 @@ export const botUz = {
   'b.148': '📍 {where} telefonida Fake GPS ilovasi aniqlandi\n',
   'b.149': ' so‘m',
   'b.150': '💳 <b>To‘lov eslatmasi</b>\n\n',
-  'b.151': 'Hurmatli direktor, <b>{name}</b> uchun to‘lov muddati o‘tgan.\n\n',
+  'b.151': 'Hurmatli bosh vrach, <b>{name}</b> uchun to‘lov muddati o‘tgan.\n\n',
   'b.152': '📅 Uzluksiz to‘lanmagan oylar: <b>{v1} oy</b>\n',
   'b.153': '💰 Jami qarz: <b>{debtStr}</b>\n\n',
   'b.154': 'Iltimos, to‘lovni imkon qadar tezroq amalga oshiring.',

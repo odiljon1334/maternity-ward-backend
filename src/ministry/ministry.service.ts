@@ -1,7 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { DateUtil } from '../common/utils/date.util';
-import { shiftStartAt } from '../common/utils/shift-timing.util';
+import {
+  isAwaitingCheckIn,
+  shiftStartAt,
+} from '../common/utils/shift-timing.util';
+import * as ExcelJS from 'exceljs';
+import { addSignatureBlock } from '../common/utils/excel-signature.util';
+import { ReportsService } from '../reports/reports.service';
+
+export const MINISTRY_EXPORT_TYPES = [
+  'attendance',
+  'no-photo',
+  'active',
+  'departments',
+  'absent',
+] as const;
+export type MinistryExportType = (typeof MINISTRY_EXPORT_TYPES)[number];
+export type MinistryExportPeriod = 'week' | 'month' | 'year';
+
+const PRESENT_STATUSES = ['PRESENT', 'LATE', 'LATE_EARLY', 'EARLY_LEAVE'];
 
 // ─── RESPONSE TYPES ───────────────────────────────────────────────────────────
 
@@ -10,19 +28,28 @@ export interface HospitalSummary {
   name: string;
   code: string;
   address: string | null;
+  phone: string | null;
   isActive: boolean;
   isBlocked: boolean;
+
+  // Rahbar (dasturda DIRECTOR roli — kasalxonada odatda bosh vrach)
+  headDoctor: { name: string; phone: string | null } | null;
+  departmentsCount: number;
+  terminalsCount: number;
+  lastCheckInAt: Date | null; // bugungi so'nggi check-in (terminal ishlayotganini ko'rsatadi)
 
   // Hodimlar
   totalEmployees: number;
 
   // Bugungi davomat
   todayPresent: number;
-  todayAbsent: number;
+  todayAbsent: number; // smenasi boshlangan, lekin kelmaganlar
+  todayWaiting: number; // smenasi hali boshlanmagan (kutilmoqda)
+  todayNoSchedule: number; // bugun grafigi yo'q xodimlar
   todayIncomplete: number;
   todayLate: number;
   todayOnBreak: number; // hozir tushlik/coffeeda
-  attendanceRate: number; // % kelganlar/rejada borlar
+  attendanceRate: number; // % kelganlar / hozirgacha kelishi kerak bo'lganlar
 
   // Maosh (joriy oy)
   expectedMonthlySalary: number; // baseSalary lari yig'indisi
@@ -37,6 +64,8 @@ export interface MinistryOverview {
   totalEmployees: number;
   todayPresent: number;
   todayAbsent: number;
+  todayWaiting: number;
+  todayNoSchedule: number;
   todayIncomplete: number;
   todayLate: number;
   attendanceRate: number;
@@ -59,6 +88,7 @@ export interface AbsentEmployee {
   position: string;
   phone: string | null;
   expectedCheckIn: Date | null;
+  awaiting: boolean; // smenasi hali boshlanmagan
 }
 
 export interface PayrollSummary {
@@ -84,11 +114,40 @@ export interface PayrollSummary {
   };
 }
 
+/**
+ * Bugungi WORKING grafiklarni "kelmadi" va "kutilmoqda"ga ajratadi.
+ * Smenasi (+ kechikishga ruxsat) hali boshlanmagan xodim kelmagan emas.
+ */
+export function splitDue(
+  schedules: Array<{
+    employeeId: string;
+    status: string;
+    expectedStartAt: Date | null;
+    shift: { startTime: string; graceMinutes?: number | null } | null;
+  }>,
+  arrivedIds: Set<string>,
+  workDate: Date,
+  now: Date,
+): { absent: number; waiting: number } {
+  let absent = 0;
+  let waiting = 0;
+  for (const s of schedules) {
+    if (s.status !== 'WORKING' || arrivedIds.has(s.employeeId)) continue;
+    if (isAwaitingCheckIn(workDate, s.shift, now, s.expectedStartAt)) waiting++;
+    else absent++;
+  }
+  return { absent, waiting };
+}
+
 // ─── SERVICE ──────────────────────────────────────────────────────────────────
 
 @Injectable()
 export class MinistryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // ixtiyoriy: eski testlar MinistryService(prisma) bilan quradi
+    private readonly reports?: ReportsService,
+  ) {}
 
   // ──────────────────────────────────────────────────────────────────────────────
   // Umumiy ko'rinish — barcha kasalxonalar statistikasi
@@ -114,6 +173,8 @@ export class MinistryService {
         acc.totalEmployees += h.totalEmployees;
         acc.todayPresent += h.todayPresent;
         acc.todayAbsent += h.todayAbsent;
+        acc.todayWaiting += h.todayWaiting;
+        acc.todayNoSchedule += h.todayNoSchedule;
         acc.todayIncomplete += h.todayIncomplete;
         acc.todayLate += h.todayLate;
         acc.expectedMonthlySalary += h.expectedMonthlySalary;
@@ -125,6 +186,8 @@ export class MinistryService {
         totalEmployees: 0,
         todayPresent: 0,
         todayAbsent: 0,
+        todayWaiting: 0,
+        todayNoSchedule: 0,
         todayIncomplete: 0,
         todayLate: 0,
         expectedMonthlySalary: 0,
@@ -327,6 +390,409 @@ export class MinistryService {
   }
 
   // ──────────────────────────────────────────────────────────────────────────────
+  // Excel eksport (faqat o'qish — DBga hech narsa yozmaydi)
+  // ──────────────────────────────────────────────────────────────────────────────
+
+  async exportHospitalExcel(
+    hospitalId: string,
+    type: MinistryExportType,
+    period: MinistryExportPeriod,
+    date?: string,
+  ): Promise<{ buffer: ExcelJS.Buffer; filename: string }> {
+    const hospital = await this.prisma.hospital.findUniqueOrThrow({
+      where: { id: hospitalId },
+    });
+    const anchor = DateUtil.toTz(date ?? new Date());
+    // hafta — oxirgi 7 kun (dushanba ertalab ham bo'sh chiqmasin); oy/yil — kalendar
+    const from = DateUtil.startOfDay(
+      period === 'week' ? anchor.subtract(6, 'day') : anchor.startOf(period),
+    );
+    const periodEnd = DateUtil.startOfDay(
+      period === 'week' ? anchor : anchor.endOf(period),
+    );
+    const todayStart = DateUtil.startOfDay(new Date());
+    const to = periodEnd > todayStart ? todayStart : periodEnd; // kelajak kunlar hisobga kirmaydi
+    const fmt = (d: Date) => DateUtil.toTz(d).format('DD.MM.YYYY');
+    const range = `${fmt(from)} – ${fmt(to)}`;
+    const day = DateUtil.startOfDay(anchor);
+
+    const employees = await this.prisma.employee.findMany({
+      where: { hospitalId, firedAt: null },
+      include: {
+        department: { select: { name: true } },
+        position: { select: { name: true } },
+      },
+      orderBy: [{ department: { name: 'asc' } }, { fullName: 'asc' }],
+    });
+    const base = (e: (typeof employees)[0]) => [
+      e.fullName,
+      e.department.name,
+      e.position.name,
+    ];
+
+    let title: string;
+    let columns: Array<[string, number]>;
+    let rows: Array<Array<string | number>>;
+
+    if (type === 'no-photo' || type === 'active') {
+      const list =
+        type === 'no-photo' ? employees.filter((e) => !e.photoUrl) : employees;
+      title =
+        type === 'no-photo'
+          ? `RASMI YO'Q XODIMLAR — ${fmt(todayStart)}`
+          : `AKTIV XODIMLAR RO'YXATI — ${fmt(todayStart)}`;
+      columns = [
+        ['F.I.Sh.', 34],
+        ["Bo'lim", 24],
+        ['Lavozim', 24],
+        ['Telefon', 16],
+        ...(type === 'active'
+          ? ([['Rasm', 8]] as Array<[string, number]>)
+          : []),
+      ];
+      rows = list.map((e) => [
+        ...base(e),
+        e.phone ?? '',
+        ...(type === 'active' ? [e.photoUrl ? 'bor' : "yo'q"] : []),
+      ]);
+    } else if (type === 'absent') {
+      const list = (await this.getAbsentEmployees(day, hospitalId)).filter(
+        (a) => !a.awaiting,
+      );
+      title = `KELMAGAN XODIMLAR — ${fmt(day)}`;
+      columns = [
+        ['F.I.Sh.', 34],
+        ["Bo'lim", 24],
+        ['Lavozim', 24],
+        ['Telefon', 16],
+        ['Kutilgan vaqt', 13],
+      ];
+      rows = list.map((a) => [
+        a.fullName,
+        a.department,
+        a.position,
+        a.phone ?? '',
+        a.expectedCheckIn
+          ? DateUtil.toTz(a.expectedCheckIn).format('HH:mm')
+          : '',
+      ]);
+    } else {
+      // attendance | departments — davr bo'yicha yig'ma
+      const [byStatus, workDays] = await Promise.all([
+        this.prisma.attendanceRecord.groupBy({
+          by: ['employeeId', 'status'],
+          where: {
+            workDate: { gte: from, lte: to },
+            employee: { hospitalId, firedAt: null },
+          },
+          _count: { _all: true },
+          _sum: { lateMinutes: true },
+        }),
+        this.prisma.schedule.groupBy({
+          by: ['employeeId'],
+          where: {
+            date: { gte: from, lte: to },
+            status: 'WORKING',
+            employee: { hospitalId, firedAt: null },
+          },
+          _count: { _all: true },
+        }),
+      ]);
+      const st = new Map<
+        string,
+        {
+          work: number;
+          came: number;
+          absent: number;
+          late: number;
+          lateMin: number;
+          early: number;
+        }
+      >();
+      const get = (id: string) => {
+        if (!st.has(id))
+          st.set(id, {
+            work: 0,
+            came: 0,
+            absent: 0,
+            late: 0,
+            lateMin: 0,
+            early: 0,
+          });
+        return st.get(id)!;
+      };
+      for (const w of workDays) get(w.employeeId).work = w._count._all;
+      for (const g of byStatus) {
+        const x = get(g.employeeId);
+        const n = g._count._all;
+        if (PRESENT_STATUSES.includes(g.status)) x.came += n;
+        if (g.status === 'ABSENT') x.absent += n;
+        if (g.status === 'LATE' || g.status === 'LATE_EARLY') x.late += n;
+        if (g.status === 'EARLY_LEAVE' || g.status === 'LATE_EARLY')
+          x.early += n;
+        x.lateMin += g._sum.lateMinutes ?? 0;
+      }
+      const rate = (came: number, absent: number) =>
+        came + absent ? Math.round((came / (came + absent)) * 100) : 0;
+
+      if (type === 'attendance') {
+        title = `DAVOMAT HISOBOTI — ${range}`;
+        columns = [
+          ['F.I.Sh.', 34],
+          ["Bo'lim", 22],
+          ['Lavozim', 22],
+          ['Ish kunlari (grafik)', 12],
+          ['Keldi', 9],
+          ['Kelmadi', 9],
+          ['Kechikdi (marta)', 11],
+          ['Kechikish (daq)', 11],
+          ['Erta ketdi', 9],
+          ['Davomat %', 10],
+        ];
+        rows = employees.map((e) => {
+          const x = get(e.id);
+          return [
+            ...base(e),
+            x.work,
+            x.came,
+            x.absent,
+            x.late,
+            x.lateMin,
+            x.early,
+            rate(x.came, x.absent),
+          ];
+        });
+      } else {
+        const dep = new Map<string, number[]>(); // [xodim, ish kuni, keldi, kelmadi, kechikdi]
+        for (const e of employees) {
+          const x = get(e.id);
+          const d = dep.get(e.department.name) ?? [0, 0, 0, 0, 0];
+          [1, x.work, x.came, x.absent, x.late].forEach((v, i) => (d[i] += v));
+          dep.set(e.department.name, d);
+        }
+        title = `BO'LIMLAR BO'YICHA DAVOMAT — ${range}`;
+        columns = [
+          ["Bo'lim", 34],
+          ['Xodimlar', 10],
+          ['Ish kunlari (grafik)', 12],
+          ['Keldi', 9],
+          ['Kelmadi', 9],
+          ['Kechikdi', 9],
+          ['Davomat %', 10],
+        ];
+        rows = [...dep].map(([name, d]) => [name, ...d, rate(d[2], d[3])]);
+      }
+    }
+
+    const buffer = await this.buildSheet(hospital.name, title, columns, rows, {
+      title: 'Bosh vrach',
+      name: (await this.headDoctor(hospitalId))?.name ?? '',
+    });
+    const stamp = DateUtil.toTz(from).format('YYYY-MM-DD');
+    return {
+      buffer,
+      filename: `${hospital.code}-${type}-${type === 'attendance' || type === 'departments' ? period + '-' : ''}${stamp}.xlsx`,
+    };
+  }
+
+  /** Sarlavha (muassasa nomi), jadval va direktor imzosi/muhr joyi bilan varaq */
+  /** Barcha muassasalar bo'yicha oylik maosh xulosasi (Maosh xulosasi jadvali) */
+  async exportPayrollSummaryExcel(month: number, year: number) {
+    const p = await this.getPayrollSummary(month, year);
+    const mm = `${String(month).padStart(2, '0')}.${year}`;
+    const H = p.hospitals;
+    const sum = (
+      k: 'employeeCount' | 'paidCount' | 'approvedCount' | 'draftCount',
+    ) => H.reduce((a, h) => a + h[k], 0);
+    const buffer = await this.buildSheet(
+      'Barcha muassasalar',
+      `OYLIK MAOSH XULOSASI — ${mm}`,
+      [
+        ['Muassasa', 36],
+        ['Xodimlar', 10],
+        ['Asosiy maosh', 16],
+        ["Sof to'lov", 16],
+        ['Bonuslar', 14],
+        ['Ushlanmalar', 14],
+        ["To'langan", 10],
+        ['Tasdiqlangan', 12],
+        ['Qoralama', 10],
+      ],
+      H.map((h) => [
+        h.hospitalName,
+        h.employeeCount,
+        Math.round(h.totalBaseSalary),
+        Math.round(h.totalNetSalary),
+        Math.round(h.totalBonuses),
+        Math.round(h.totalDeductions),
+        h.paidCount,
+        h.approvedCount,
+        h.draftCount,
+      ]),
+      { title: "Mas'ul shaxs", name: '' },
+      [
+        'JAMI',
+        sum('employeeCount'),
+        Math.round(p.totals.totalBaseSalary),
+        Math.round(p.totals.totalNetSalary),
+        Math.round(p.totals.totalBonuses),
+        Math.round(p.totals.totalDeductions),
+        sum('paidCount'),
+        sum('approvedCount'),
+        sum('draftCount'),
+      ],
+    );
+    return {
+      buffer,
+      filename: `maosh-xulosa-${year}-${String(month).padStart(2, '0')}.xlsx`,
+    };
+  }
+
+  /** Bitta muassasa: har bir xodim maoshi (mavjud hisobot, DBga yozmaydi) + imzo */
+  async exportHospitalPayrollExcel(
+    hospitalId: string,
+    month: number,
+    year: number,
+  ) {
+    const hospital = await this.prisma.hospital.findUniqueOrThrow({
+      where: { id: hospitalId },
+    });
+    const buffer = await this.reports!.generatePayrollExcel({
+      month,
+      year,
+      hospitalId,
+      frame: {
+        orgName: hospital.name,
+        signerTitle: 'Bosh vrach',
+        signerName: (await this.headDoctor(hospitalId))?.name ?? '',
+      },
+    });
+    return {
+      buffer,
+      filename: `${hospital.code}-maosh-${year}-${String(month).padStart(2, '0')}.xlsx`,
+    };
+  }
+
+  /** Muassasa rahbari (DIRECTOR roli — kasalxonada bosh vrach): F.I.Sh. va telefon */
+  private async headDoctor(
+    hospitalId: string,
+  ): Promise<{ name: string; phone: string | null } | null> {
+    const d = await this.prisma.user.findFirst({
+      where: { hospitalId, role: 'DIRECTOR' },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        fullName: true,
+        phone: true,
+        employee: { select: { fullName: true, phone: true } },
+      },
+    });
+    const name = d?.fullName || d?.employee?.fullName;
+    return name
+      ? { name, phone: d?.phone || d?.employee?.phone || null }
+      : null;
+  }
+
+  /** Sarlavha (katta harflarda), jadval, ixtiyoriy jami qatori va imzo/muhr bloki */
+  private buildSheet(
+    header: string,
+    title: string,
+    columns: Array<[string, number]>,
+    rows: Array<Array<string | number>>,
+    signer: { title: string; name: string },
+    footer?: Array<string | number>,
+  ): Promise<ExcelJS.Buffer> {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'StaffPlusPRO';
+    const ws = wb.addWorksheet('Hisobot', {
+      pageSetup: {
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+      },
+    });
+    const n = columns.length + 1; // + № ustuni
+    const border: Partial<ExcelJS.Borders> = {
+      top: { style: 'thin' },
+      left: { style: 'thin' },
+      bottom: { style: 'thin' },
+      right: { style: 'thin' },
+    };
+
+    ws.mergeCells(1, 1, 1, n);
+    const h = ws.getCell(1, 1);
+    h.value = header.toLocaleUpperCase('uz');
+    h.font = { bold: true, size: 18 };
+    h.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    ws.getRow(1).height = 46;
+
+    ws.mergeCells(2, 1, 2, n);
+    const t = ws.getCell(2, 1);
+    t.value = title;
+    t.font = { bold: true, size: 12 };
+    t.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(2).height = 24;
+
+    const head = ws.getRow(4);
+    [['№', 5] as [string, number], ...columns].forEach(([label, width], i) => {
+      const c = head.getCell(i + 1);
+      c.value = label;
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+      c.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF0F766E' },
+      };
+      c.alignment = {
+        horizontal: 'center',
+        vertical: 'middle',
+        wrapText: true,
+      };
+      c.border = border;
+      ws.getColumn(i + 1).width = width;
+    });
+    head.height = 32;
+
+    rows.forEach((r, k) => {
+      const row = ws.getRow(5 + k);
+      [k + 1, ...r].forEach((v, i) => {
+        const c = row.getCell(i + 1);
+        c.value = v;
+        c.border = border;
+        c.alignment = {
+          horizontal: typeof v === 'number' ? 'center' : 'left',
+          vertical: 'middle',
+        };
+      });
+    });
+    if (!rows.length) {
+      ws.mergeCells(5, 1, 5, n);
+      ws.getCell(5, 1).value = "Ma'lumot yo'q";
+      ws.getCell(5, 1).alignment = { horizontal: 'center' };
+    }
+
+    if (footer) {
+      const row = ws.getRow(5 + rows.length);
+      ['', ...footer].forEach((v, i) => {
+        const c = row.getCell(i + 1);
+        c.value = v;
+        c.font = { bold: true };
+        c.border = border;
+        c.alignment = { horizontal: typeof v === 'number' ? 'center' : 'left' };
+      });
+    }
+    addSignatureBlock(
+      ws,
+      5 + Math.max(rows.length, 1) + (footer ? 3 : 2),
+      n,
+      signer.title,
+      signer.name,
+    );
+
+    return wb.xlsx.writeBuffer() as Promise<ExcelJS.Buffer>;
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────────
   // PRIVATE HELPERS
   // ──────────────────────────────────────────────────────────────────────────────
 
@@ -340,6 +806,7 @@ export class MinistryService {
       name: string;
       code: string;
       address: string | null;
+      phone: string | null;
       isActive: boolean;
       isBlocked: boolean;
     },
@@ -354,11 +821,16 @@ export class MinistryService {
       presentCount,
       lateCount,
       onBreakCount,
-      scheduledCount,
+      schedules,
       expectedSalary,
       approvedPayroll,
       monthlyFinesAgg,
       incompleteCount,
+      arrived,
+      head,
+      departmentsCount,
+      terminalsCount,
+      lastCheckIn,
     ] = await Promise.all([
       // Jami aktiv xodimlar
       this.prisma.employee.count({
@@ -393,12 +865,17 @@ export class MinistryService {
         },
       }),
 
-      // Bugun rejada bo'lgan xodimlar
-      this.prisma.schedule.count({
+      // Bugungi grafiklar (smena boshlanish vaqti bilan)
+      this.prisma.schedule.findMany({
         where: {
           date: today,
-          status: 'WORKING',
-          employee: { hospitalId: hospital.id },
+          employee: { hospitalId: hospital.id, firedAt: null },
+        },
+        select: {
+          employeeId: true,
+          status: true,
+          expectedStartAt: true,
+          shift: { select: { startTime: true, graceMinutes: true } },
         },
       }),
 
@@ -444,11 +921,35 @@ export class MinistryService {
           employee: { hospitalId: hospital.id },
         },
       }),
+      // Bugun kelgan/qayd qilinganlar (ABSENT emas)
+      this.prisma.attendanceRecord.findMany({
+        where: {
+          workDate: today,
+          status: { not: 'ABSENT' },
+          employee: { hospitalId: hospital.id },
+        },
+        select: { employeeId: true },
+      }),
+      this.headDoctor(hospital.id),
+      this.prisma.department.count({ where: { hospitalId: hospital.id } }),
+      this.prisma.hikTerminal.count({
+        where: { hospitalId: hospital.id, isActive: true },
+      }),
+      this.prisma.attendanceRecord.aggregate({
+        where: { workDate: today, employee: { hospitalId: hospital.id } },
+        _max: { checkIn: true },
+      }),
     ]);
 
-    // Kelmagan = rejadagilar - kelganlar (agar jadval yo'q bo'lsa: jami - kelgan)
-    const expected = scheduledCount > 0 ? scheduledCount : totalEmployees;
-    const todayAbsent = Math.max(0, expected - presentCount - incompleteCount);
+    const { absent: todayAbsent, waiting: todayWaiting } = splitDue(
+      schedules,
+      new Set(arrived.map((r) => r.employeeId)),
+      today,
+      now,
+    );
+    // Grafiksiz: bugun uchun hech qanday grafik yozuvi yo'q aktiv xodimlar
+    const todayNoSchedule = Math.max(0, totalEmployees - schedules.length);
+    // Maxraj — faqat hozirgacha kelishi kerak bo'lganlar (kutilayotganlar emas)
     const total = presentCount + todayAbsent + incompleteCount;
     const attendanceRate =
       total > 0 ? Math.round((presentCount / total) * 100) : 0;
@@ -466,11 +967,18 @@ export class MinistryService {
       name: hospital.name,
       code: hospital.code,
       address: hospital.address,
+      phone: hospital.phone,
       isActive: hospital.isActive,
       isBlocked: hospital.isBlocked,
+      headDoctor: head,
+      departmentsCount,
+      terminalsCount,
+      lastCheckInAt: lastCheckIn._max.checkIn ?? null,
       totalEmployees,
       todayPresent: presentCount,
       todayAbsent,
+      todayWaiting,
+      todayNoSchedule,
       todayIncomplete: incompleteCount,
       todayLate: lateCount,
       todayOnBreak: onBreakCount,
@@ -488,6 +996,7 @@ export class MinistryService {
   ): Promise<AbsentEmployee[]> {
     const empFilter: any = { firedAt: null };
     if (hospitalId) empFilter.hospitalId = hospitalId;
+    const now = new Date();
 
     // Bugun kelgan xodimlar IDlari
     const presentIds = await this.prisma.attendanceRecord.findMany({
@@ -532,6 +1041,7 @@ export class MinistryService {
       expectedCheckIn: sch.shift
         ? shiftStartAt(today, sch.shift, sch.expectedStartAt)
         : null,
+      awaiting: isAwaitingCheckIn(today, sch.shift, now, sch.expectedStartAt),
     }));
   }
 

@@ -8,5 +8,6 @@ import { PayrollModule } from '../payroll/payroll.module';
   imports: [AttendanceModule, PayrollModule],
   controllers: [ReportsController],
   providers: [ReportsService],
+  exports: [ReportsService],
 })
 export class ReportsModule {}

@@ -355,7 +355,7 @@ export class HospitalsService {
       where: { hospitalId, role: 'DIRECTOR' },
       include: { employee: true },
     });
-    if (!dirUser) throw new NotFoundException('Direktor topilmadi');
+    if (!dirUser) throw new NotFoundException('Bosh vrach topilmadi');
 
     return this.prisma.$transaction(async (tx) => {
       if (dto.password) {
@@ -379,7 +379,7 @@ export class HospitalsService {
         }
       }
 
-      return { success: true, message: 'Direktor yangilandi' };
+      return { success: true, message: 'Bosh vrach yangilandi' };
     });
   }
 
@@ -455,7 +455,7 @@ export class HospitalsService {
       deactivated: count,
       message:
         count > 0
-          ? `${count} ta Telegram obuna o'chirildi. Yangi direktor /start orqali qayta ulana oladi.`
+          ? `${count} ta Telegram obuna o'chirildi. Yangi bosh vrach /start orqali qayta ulana oladi.`
           : 'Faol Telegram obuna topilmadi.',
     };
   }

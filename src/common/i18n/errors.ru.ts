@@ -252,7 +252,7 @@ export const ERRORS_RU: Record<string, string> = {
   'Grafik rejalashtirish rejimi noto‘g‘ri':
     'Неверный режим планирования графика',
   'Bu username allaqachon mavjud': 'Такое имя пользователя уже существует',
-  'Direktor topilmadi': 'Директор не найден',
+  'Bosh vrach topilmadi': 'Главврач не найден',
   "Radius 50 – 2000 metr oralig'ida bo'lishi kerak":
     'Радиус должен быть в пределах 50 – 2000 метров',
   'Faqat ASSISTANT_ADMIN roli shifoxonaga biriktirilishi mumkin':
@@ -262,8 +262,8 @@ export const ERRORS_RU: Record<string, string> = {
   "Ta'til 365 kundan oshmasligi kerak": 'Отпуск не должен превышать 365 дней',
   "Ta'til so'rovi topilmadi": 'Заявка на отпуск не найдена',
   "Ruxsat yo'q": 'Нет доступа',
-  "Tasdiqlangan ta'tilni bekor qilish uchun direktorbga murojaat qiling":
-    'Чтобы отменить утверждённый отпуск, обратитесь к директору',
+  "Tasdiqlangan ta'tilni bekor qilish uchun bosh vrachga murojaat qiling":
+    'Чтобы отменить утверждённый отпуск, обратитесь к главврачу',
   "So'rov allaqachon bekor qilingan": 'Заявка уже отменена',
   "Faqat APPROVED so'rovni qaytarish mumkin":
     'Вернуть можно только заявку APPROVED',

@@ -326,7 +326,7 @@ export class LeaveService {
       throw new ForbiddenException("Ruxsat yo'q");
     if (leave.status === LeaveStatus.APPROVED) {
       throw new BadRequestException(
-        "Tasdiqlangan ta'tilni bekor qilish uchun direktorbga murojaat qiling",
+        "Tasdiqlangan ta'tilni bekor qilish uchun bosh vrachga murojaat qiling",
       );
     }
     if (leave.status === LeaveStatus.CANCELLED) {
@@ -370,7 +370,7 @@ export class LeaveService {
       where: { id: leaveId },
       data: {
         status: LeaveStatus.CANCELLED,
-        reviewNote: 'Direktor tomonidan qaytarildi',
+        reviewNote: 'Bosh vrach tomonidan qaytarildi',
       },
     });
   }

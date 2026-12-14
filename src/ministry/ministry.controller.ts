@@ -6,13 +6,35 @@ import {
   UseGuards,
   ParseIntPipe,
   DefaultValuePipe,
+  Res,
+  BadRequestException,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { UserRole } from '@prisma/client';
 
-import { MinistryService } from './ministry.service';
+import {
+  MINISTRY_EXPORT_TYPES,
+  MinistryExportType,
+  MinistryService,
+} from './ministry.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
+
+function sendXlsx(res: Response, f: { buffer: unknown; filename: string }) {
+  res.set({
+    'Content-Type':
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="${f.filename}"`,
+  });
+  res.send(f.buffer);
+}
+
+function checkMonth(m: number) {
+  if (m < 1 || m > 12)
+    throw new BadRequestException("month 1–12 bo'lishi kerak");
+  return m;
+}
 
 /** Faqat SUPER_ADMIN va MINISTRY roli kirishi mumkin */
 const MINISTRY_ROLES = [UserRole.SUPER_ADMIN, UserRole.MINISTRY];
@@ -41,6 +63,82 @@ export class MinistryController {
   @Get('hospitals/:id/detail')
   getHospitalDetail(@Param('id') id: string, @Query('date') date?: string) {
     return this.service.getHospitalDetail(id, date);
+  }
+
+  /**
+   * GET /ministry/payroll/export?month=12&year=2026 — barcha muassasalar maosh xulosasi (Excel)
+   * GET /ministry/hospitals/:id/payroll/export?month=12&year=2026 — bitta muassasa, har bir xodim
+   * Faqat o'qiydi: hisobot DBga yozmaydi.
+   */
+  @Get('payroll/export')
+  async payrollExcel(
+    @Query(
+      'month',
+      new DefaultValuePipe(new Date().getMonth() + 1),
+      ParseIntPipe,
+    )
+    month: number,
+    @Query('year', new DefaultValuePipe(new Date().getFullYear()), ParseIntPipe)
+    year: number,
+    @Res() res: Response,
+  ) {
+    sendXlsx(
+      res,
+      await this.service.exportPayrollSummaryExcel(checkMonth(month), year),
+    );
+  }
+
+  @Get('hospitals/:id/payroll/export')
+  async hospitalPayrollExcel(
+    @Param('id') id: string,
+    @Query(
+      'month',
+      new DefaultValuePipe(new Date().getMonth() + 1),
+      ParseIntPipe,
+    )
+    month: number,
+    @Query('year', new DefaultValuePipe(new Date().getFullYear()), ParseIntPipe)
+    year: number,
+    @Res() res: Response,
+  ) {
+    sendXlsx(
+      res,
+      await this.service.exportHospitalPayrollExcel(
+        id,
+        checkMonth(month),
+        year,
+      ),
+    );
+  }
+
+  /**
+   * GET /ministry/hospitals/:id/export?type=attendance&period=month&date=2026-12-14
+   * Excel: muassasa nomi sarlavhada, pastda direktor imzosi va muhr joyi.
+   * Faqat o'qiydi — vazirlik roli hech narsani o'zgartirmaydi.
+   */
+  @Get('hospitals/:id/export')
+  async exportExcel(
+    @Param('id') id: string,
+    @Query('type') type: string,
+    @Query('period') period: string,
+    @Query('date') date: string | undefined,
+    @Res() res: Response,
+  ) {
+    if (!MINISTRY_EXPORT_TYPES.includes(type as MinistryExportType))
+      throw new BadRequestException("type noto'g'ri");
+    if (period && !['week', 'month', 'year'].includes(period))
+      throw new BadRequestException("period noto'g'ri");
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))
+      throw new BadRequestException("date YYYY-MM-DD bo'lishi kerak");
+    sendXlsx(
+      res,
+      await this.service.exportHospitalExcel(
+        id,
+        type as MinistryExportType,
+        (period || 'month') as 'week' | 'month' | 'year',
+        date,
+      ),
+    );
   }
 
   /**

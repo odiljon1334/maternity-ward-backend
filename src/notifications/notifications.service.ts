@@ -283,7 +283,7 @@ export class NotificationsService {
     await this.create({
       type: NotificationType.SYSTEM,
       title: 'Telegram xabar yuborildi',
-      message: `${sentCount} ta direktorga: "${message.slice(0, 80)}${message.length > 80 ? '...' : ''}"`,
+      message: `${sentCount} ta bosh vrachga: "${message.slice(0, 80)}${message.length > 80 ? '...' : ''}"`,
       userId: actor.role === UserRole.ASSISTANT_ADMIN ? actor.userId : null,
       hospitalId: null,
     });

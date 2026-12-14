@@ -6,6 +6,8 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { AttendanceService } from '../attendance/attendance.service';
 import { PayrollService } from '../payroll/payroll.service';
+import { periodLabel } from '../payments/billing.util';
+import { addSignatureBlock } from '../common/utils/excel-signature.util';
 import { unexcusedLate } from '../attendance-notices/notice-excuse.util';
 import {
   localDateParts,
@@ -95,7 +97,7 @@ export class ReportsService {
     );
 
     // ── Header ──
-    const monthName = dayjs(`${year}-${month}-01`).format('MMMM YYYY');
+    const monthName = periodLabel(`${year}-${month}`);
     sheet.mergeCells(1, 1, 1, daysInMonth + 8);
     const titleCell = sheet.getCell(1, 1);
     titleCell.value = `Davomat hisoboti — ${monthName}`;
@@ -284,6 +286,8 @@ export class ReportsService {
     year: number;
     departmentId?: string;
     hospitalId?: string;
+    /** Rasmiy nusxa: sarlavhada muassasa nomi, oxirida imzo va muhr joyi */
+    frame?: { orgName: string; signerTitle: string; signerName: string };
   }): Promise<ExcelJS.Buffer> {
     const { month, year, departmentId, hospitalId } = query;
 
@@ -444,7 +448,7 @@ export class ReportsService {
     });
 
     const workbook = new ExcelJS.Workbook();
-    const monthName = dayjs(`${year}-${month}-01`).format('MMMM YYYY');
+    const monthName = periodLabel(`${year}-${month}`);
     const sheet = workbook.addWorksheet(`${monthName} Maosh`);
 
     // Header
@@ -483,10 +487,16 @@ export class ReportsService {
     sheet.addRow([]);
     sheet.mergeCells(1, 1, 1, cols.length);
     const title = sheet.getCell(1, 1);
-    title.value = `Oylik hisob-kitob — ${monthName}`;
-    title.font = { bold: true, size: 13 };
-    title.alignment = { horizontal: 'center' };
-    sheet.getRow(1).height = 28;
+    title.value = query.frame
+      ? `${query.frame.orgName.toLocaleUpperCase('uz')}\nOylik hisob-kitob — ${monthName}`
+      : `Oylik hisob-kitob — ${monthName}`;
+    title.font = { bold: true, size: query.frame ? 16 : 13 };
+    title.alignment = {
+      horizontal: 'center',
+      vertical: 'middle',
+      wrapText: true,
+    };
+    sheet.getRow(1).height = query.frame ? 56 : 28;
 
     const colRow = sheet.addRow(cols);
     colRow.eachCell((cell) => {
@@ -645,6 +655,14 @@ export class ReportsService {
       pattern: 'solid',
       fgColor: { argb: 'FFBBDEFB' },
     };
+    if (query.frame)
+      addSignatureBlock(
+        sheet,
+        totalRow.number + 3,
+        cols.length,
+        query.frame.signerTitle,
+        query.frame.signerName,
+      );
     sheet.views = [{ state: 'frozen', xSplit: 4, ySplit: 2 }];
     sheet.autoFilter = {
       from: { row: 2, column: 1 },
@@ -1015,7 +1033,7 @@ export class ReportsService {
       { pageSetup: { orientation: 'landscape', fitToPage: true } },
     );
 
-    const monthName = dayjs(`${year}-${month}-01`).format('MMMM YYYY');
+    const monthName = periodLabel(`${year}-${month}`);
     const totalCols = 4 + daysInMonth + 6; // №,FIO,Bo'lim,Lavozim + kunlar + 6 jami ustun
 
     sheet.mergeCells(1, 1, 1, totalCols);
