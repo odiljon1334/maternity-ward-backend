@@ -65,6 +65,14 @@ export class MinistryController {
     return this.service.getHospitalDetail(id, date);
   }
 
+  /** GET /ministry/employees/:id/profile?date=YYYY-MM-DD — xodim kartasi (faqat o'qish) */
+  @Get('employees/:id/profile')
+  getEmployeeProfile(@Param('id') id: string, @Query('date') date?: string) {
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))
+      throw new BadRequestException('date YYYY-MM-DD bo‘lishi kerak');
+    return this.service.getEmployeeProfile(id, date);
+  }
+
   /**
    * GET /ministry/payroll/export?month=12&year=2026 — barcha muassasalar maosh xulosasi (Excel)
    * GET /ministry/hospitals/:id/payroll/export?month=12&year=2026 — bitta muassasa, har bir xodim

@@ -89,6 +89,7 @@ export interface AbsentEmployee {
   phone: string | null;
   expectedCheckIn: Date | null;
   awaiting: boolean; // smenasi hali boshlanmagan
+  photoUrl: string | null;
 }
 
 export interface PayrollSummary {
@@ -268,6 +269,124 @@ export class MinistryService {
         lateMinutes: r.lateMinutes,
       })),
       topLate,
+    };
+  }
+
+  /**
+   * Xodim kartasi (vazirlik uchun, faqat o'qish): asosiy ma'lumot, bugungi smena,
+   * oy boshidan statistika va oxirgi 14 kunlik davomat. PINFL/maosh qaytarilmaydi.
+   */
+  async getEmployeeProfile(employeeId: string, date?: string) {
+    const day = DateUtil.startOfDay(date ?? new Date());
+    const d = DateUtil.toTz(day);
+    const monthStart = DateUtil.startOfMonth(d.year(), d.month() + 1);
+    const stripFrom = DateUtil.startOfDay(d.subtract(13, 'day'));
+    const from = stripFrom < monthStart ? stripFrom : monthStart;
+    const key = (x: Date) => DateUtil.toTz(x).format('YYYY-MM-DD');
+
+    const [emp, records, schedules, last] = await Promise.all([
+      this.prisma.employee.findUniqueOrThrow({
+        where: { id: employeeId },
+        select: {
+          id: true,
+          fullName: true,
+          photoUrl: true,
+          phone: true,
+          employeeNo: true,
+          hiredAt: true,
+          firedAt: true,
+          department: { select: { name: true } },
+          position: { select: { name: true } },
+          hospital: { select: { id: true, name: true, code: true } },
+        },
+      }),
+      this.prisma.attendanceRecord.findMany({
+        where: { employeeId, workDate: { gte: from, lte: day } },
+        select: {
+          workDate: true,
+          status: true,
+          checkIn: true,
+          checkOut: true,
+          lateMinutes: true,
+        },
+      }),
+      this.prisma.schedule.findMany({
+        where: { employeeId, date: { gte: from, lte: day } },
+        select: {
+          date: true,
+          status: true,
+          expectedStartAt: true,
+          shift: {
+            select: {
+              name: true,
+              startTime: true,
+              endTime: true,
+              graceMinutes: true,
+            },
+          },
+        },
+      }),
+      this.prisma.attendanceRecord.findFirst({
+        where: { employeeId, checkIn: { not: null } },
+        orderBy: { checkIn: 'desc' },
+        select: { checkIn: true },
+      }),
+    ]);
+
+    const rec = new Map(records.map((r) => [key(r.workDate), r]));
+    const sch = new Map(schedules.map((r) => [key(r.date), r]));
+    const present = (k: string) =>
+      PRESENT_STATUSES.includes(rec.get(k)?.status as any);
+
+    const monthRecs = records.filter((r) => r.workDate >= monthStart);
+    const monthWork = schedules.filter(
+      (r) => r.date >= monthStart && r.status === 'WORKING',
+    );
+    const todayKey = key(day);
+    const todaySch = sch.get(todayKey);
+
+    return {
+      ...emp,
+      lastCheckInAt: last?.checkIn ?? null,
+      today: {
+        status: rec.get(todayKey)?.status ?? null,
+        checkIn: rec.get(todayKey)?.checkIn ?? null,
+        shift:
+          todaySch?.status === 'WORKING' && todaySch.shift
+            ? {
+                name: todaySch.shift.name,
+                start: shiftStartAt(
+                  day,
+                  todaySch.shift,
+                  todaySch.expectedStartAt,
+                ),
+                endTime: todaySch.shift.endTime,
+              }
+            : null,
+        dayOff: !!todaySch && todaySch.status !== 'WORKING',
+      },
+      month: {
+        workDays: monthWork.length,
+        present: monthRecs.filter((r) => present(key(r.workDate))).length,
+        late: monthRecs.filter((r) => (r.lateMinutes ?? 0) > 0).length,
+        lateMinutes: monthRecs.reduce((a, r) => a + (r.lateMinutes ?? 0), 0),
+        // bugun hali tugamagan — faqat o'tgan ish kunlari
+        absent: monthWork.filter(
+          (r) => key(r.date) !== todayKey && !present(key(r.date)),
+        ).length,
+      },
+      days: Array.from({ length: 14 }, (_, i) => {
+        const k = d.subtract(13 - i, 'day').format('YYYY-MM-DD');
+        const r = rec.get(k);
+        return {
+          date: k,
+          schedule: sch.get(k)?.status ?? null,
+          status: r?.status ?? null,
+          checkIn: r?.checkIn ?? null,
+          checkOut: r?.checkOut ?? null,
+          lateMinutes: r?.lateMinutes ?? 0,
+        };
+      }),
     };
   }
 
@@ -1042,6 +1161,7 @@ export class MinistryService {
         ? shiftStartAt(today, sch.shift, sch.expectedStartAt)
         : null,
       awaiting: isAwaitingCheckIn(today, sch.shift, now, sch.expectedStartAt),
+      photoUrl: sch.employee.photoUrl,
     }));
   }
 
@@ -1113,7 +1233,7 @@ export class MinistryService {
 
     const employees = await this.prisma.employee.findMany({
       where: { id: { in: grouped.map((g) => g.employeeId) } },
-      include: { department: true },
+      include: { department: true, position: true },
     });
 
     return grouped.map((g) => {
@@ -1122,6 +1242,8 @@ export class MinistryService {
         employeeId: g.employeeId,
         fullName: emp?.fullName ?? '—',
         department: emp?.department?.name ?? '—',
+        position: emp?.position?.name ?? null,
+        photoUrl: emp?.photoUrl ?? null,
         lateCount: g._count.employeeId,
         totalLateMin: g._sum.lateMinutes ?? 0,
       };
