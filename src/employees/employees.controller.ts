@@ -421,10 +421,11 @@ export class EmployeesController {
     @Body('ids') ids: string[],
     @CurrentUser('sub') userId: string,
     @CurrentUser('hospitalId') hospitalId: string,
+    @CurrentUser('role') role: UserRole,
     @Query('targetHospitalId') targetHospitalId?: string,
   ) {
     const hId = resolveHospitalId(hospitalId, targetHospitalId);
-    const result = await this.service.bulkDelete(ids, hId);
+    const result = await this.service.bulkDelete(ids, hId, role);
     this.auditLog.log({
       userId,
       hospitalId: hId,

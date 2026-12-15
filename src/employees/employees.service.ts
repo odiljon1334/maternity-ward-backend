@@ -956,76 +956,96 @@ export class EmployeesService {
         `Xodimning ${finalizedPayrolls} ta tasdiqlangan oylik hisobi bor — uni o'chirib bo'lmaydi. "Ishdan bo'shatish" orqali arxivga o'tkazing.`,
       );
     }
-    const isDirector = emp.user?.role === 'DIRECTOR';
-
-    // ─── Terminal dan o'chirish ───────────────────────────────────────────────
-    // Bu tashqi tarmoq chaqiruvi (Hikvision API), DB emas — shuning uchun
-    // $transaction ichiga kiritilmaydi, avvalgidek alohida bajariladi.
-    // Deletion is durably captured by the Employee outbox trigger.
-    // ─────────────────────────────────────────────────────────────────────────
-
-    // Bajariladigan DB operatsiyalari — hammasi bitta transactionda,
-    // shu jumladan User statusini bloklash (avval alohida bajarilardi)
-    const ops: Prisma.PrismaPromise<any>[] = [];
-
-    if (emp.userId) {
-      ops.push(
-        this.prisma.user.update({
-          where: { id: emp.userId },
-          data: { status: UserStatus.INACTIVE },
-        }),
-      );
-    }
-
-    ops.push(
-      this.prisma.payrollRecord.deleteMany({ where: { employeeId: id } }),
-      this.prisma.weeklyAttendanceStat.deleteMany({
-        where: { employeeId: id },
-      }),
-      this.prisma.attendanceRecord.deleteMany({ where: { employeeId: id } }),
-      this.prisma.schedule.deleteMany({ where: { employeeId: id } }),
-      this.prisma.employee.delete({ where: { id } }),
-    );
-
-    if (isDirector && emp.hospitalId) {
-      ops.push(
-        this.prisma.telegramSubscription.updateMany({
-          where: { hospitalId: emp.hospitalId, isActive: true },
-          data: { isActive: false },
-        }),
-      );
-    }
-
-    await this.prisma.$transaction(ops);
-
+    await this.hardDelete([emp]);
     return { success: true, message: "Hodim o'chirildi" };
+  }
+
+  /**
+   * Xodimlarni barcha bog'liq yozuvlari bilan o'chiradi va loginlarini
+   * bloklaydi — hammasi bitta transactionda. Huquq va tasdiqlangan oylikni
+   * chaqiruvchi tekshiradi. Terminaldan o'chirishni Employee outbox triggeri
+   * navbatga qo'yadi.
+   */
+  private async hardDelete(
+    employees: {
+      id: string;
+      userId: string | null;
+      hospitalId: string;
+      user: { role: UserRole } | null;
+    }[],
+  ) {
+    const ids = employees.map((e) => e.id);
+    const userIds = employees.flatMap((e) => e.userId ?? []);
+    const directorHospitalIds = employees
+      .filter((e) => e.user?.role === 'DIRECTOR')
+      .map((e) => e.hospitalId);
+    const where = { employeeId: { in: ids } };
+
+    await this.prisma.$transaction([
+      this.prisma.user.updateMany({
+        where: { id: { in: userIds } },
+        data: { status: UserStatus.INACTIVE },
+      }),
+      this.prisma.payrollRecord.deleteMany({ where }),
+      this.prisma.weeklyAttendanceStat.deleteMany({ where }),
+      this.prisma.attendanceRecord.deleteMany({ where }),
+      this.prisma.schedule.deleteMany({ where }),
+      this.prisma.employee.deleteMany({ where: { id: { in: ids } } }),
+      this.prisma.telegramSubscription.updateMany({
+        where: { hospitalId: { in: directorHospitalIds }, isActive: true },
+        data: { isActive: false },
+      }),
+    ]);
   }
 
   // ──────────────────────────────────────────
   // BULK OPERATIONS
   // ──────────────────────────────────────────
-  async bulkDelete(ids: string[], hospitalId: string) {
+  /** Bittasini ham o'chirib bo'lmasa, hech kim o'chirilmaydi. */
+  async bulkDelete(
+    ids: string[],
+    hospitalId: string,
+    actorRole: UserRole | string,
+  ) {
     const employees = await this.prisma.employee.findMany({
       where: { id: { in: ids }, hospitalId },
-      select: { id: true },
+      select: {
+        id: true,
+        fullName: true,
+        userId: true,
+        hospitalId: true,
+        user: { select: { role: true } },
+        _count: {
+          select: {
+            payrolls: { where: { status: { in: ['APPROVED', 'PAID'] } } },
+          },
+        },
+      },
     });
     if (employees.length !== ids.length) {
       throw new ForbiddenException(
         'Tanlangan xodimlardan biri bu muassasaga tegishli emas',
       );
     }
-    const employeeIds = employees.map((employee) => employee.id);
-    const where = { employeeId: { in: employeeIds } };
-    await this.prisma.$transaction([
-      this.prisma.payrollRecord.deleteMany({ where }),
-      this.prisma.weeklyAttendanceStat.deleteMany({ where }),
-      this.prisma.attendanceRecord.deleteMany({ where }),
-      this.prisma.schedule.deleteMany({ where }),
-      this.prisma.employee.deleteMany({
-        where: { id: { in: employeeIds }, hospitalId },
-      }),
-    ]);
-    return { success: true, deleted: employeeIds.length };
+    for (const e of employees) {
+      if (e.user) {
+        assertCanManageRole(
+          actorRole,
+          e.user.role,
+          `${e.fullName}ni o'chirish`,
+        );
+      }
+    }
+    const finalized = employees.filter((e) => e._count.payrolls > 0);
+    if (finalized.length > 0) {
+      const names = finalized.slice(0, 3).map((e) => e.fullName);
+      const rest = finalized.length - names.length;
+      throw new ConflictException(
+        `Hech kim o'chirilmadi. Tasdiqlangan oylik hisobi bor: ${names.join(', ')}${rest > 0 ? ` va yana ${rest} ta xodim` : ''}. Ularni "Ishdan bo'shatish" orqali arxivga o'tkazing.`,
+      );
+    }
+    await this.hardDelete(employees);
+    return { success: true, deleted: employees.length };
   }
 
   async bulkUpdateDepartment(
