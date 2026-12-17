@@ -216,10 +216,10 @@ export class PushService {
       );
   }
 
-  /** Ta'til so'rovi tasdiqlanganda/rad etilganda xodimni xabardor qilish */
+  /** Ta'til tasdiqlanganda/rad etilganda/qaytarilganda xodimni xabardor qilish */
   async notifyLeaveReviewed(
     userId: string,
-    decision: 'APPROVED' | 'REJECTED',
+    decision: 'APPROVED' | 'REJECTED' | 'REVOKED',
     leaveType: string,
     leaveId: string,
   ) {
@@ -234,11 +234,15 @@ export class PushService {
     const title =
       decision === 'APPROVED'
         ? "Ta'til tasdiqlandi ✅"
-        : "Ta'til rad etildi ❌";
+        : decision === 'REVOKED'
+          ? "Ta'til bekor qilindi ⚠️"
+          : "Ta'til rad etildi ❌";
     const body =
       decision === 'APPROVED'
         ? `${label} so'rovingiz tasdiqlandi`
-        : `${label} so'rovingiz rad etildi`;
+        : decision === 'REVOKED'
+          ? `${label} so'rovingiz bekor qilindi. Grafigingizni tekshiring`
+          : `${label} so'rovingiz rad etildi`;
     const url = `/dashboard/my-leaves?highlight=${leaveId}`;
 
     await this.sendToUser(userId, {

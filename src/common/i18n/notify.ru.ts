@@ -7,6 +7,7 @@ export const NOTIFY_RU: Record<string, string> = {
   "Yangi ta'til so'rovi 📋": 'Новая заявка на отпуск 📋',
   "Ta'til tasdiqlandi ✅": 'Отпуск утверждён ✅',
   "Ta'til rad etildi ❌": 'Отпуск отклонён ❌',
+  "Ta'til bekor qilindi ⚠️": 'Отпуск отменён ⚠️',
   "Ta'til": 'Отпуск',
   Kasal: 'Больничный',
   Shaxsiy: 'Личное',
@@ -100,6 +101,10 @@ export const NOTIFY_TEMPLATES_RU: [string, string][] = [
   ["{0} — {1} so'rov yubordi", '{0} — отправил(а) заявку: {1}'],
   ["{0} so'rovingiz tasdiqlandi", 'Ваша заявка ({0}) одобрена'],
   ["{0} so'rovingiz rad etildi", 'Ваша заявка ({0}) отклонена'],
+  [
+    "{0} so'rovingiz bekor qilindi. Grafigingizni tekshiring",
+    'Ваша заявка ({0}) отменена. Проверьте свой график',
+  ],
   ["{0} {1} — {2} so'm", '{0} {1} — {2} сум'],
   [
     '{0} ish joyidan {1}m uzoqlashdi',

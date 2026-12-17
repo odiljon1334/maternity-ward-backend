@@ -274,13 +274,7 @@ export class LeaveService {
       // Jadval kunlarini VACATION/SICK ga o'tkazish
       await this.applyLeaveToSchedule(updated);
 
-      // Xodim statusini ON_LEAVE ga o'tkazish
-      await this.prisma.employee.update({
-        where: { id: leave.employeeId },
-        data: { status: EmployeeStatus.ON_LEAVE },
-      });
-
-      this.logger.log(`Employee → ON_LEAVE: ${leave.employee.fullName}`);
+      await this.syncEmployeeStatus(leave.employeeId);
     }
 
     this.telegram
@@ -346,7 +340,6 @@ export class LeaveService {
   async revokeApproval(leaveId: string, hospitalId: string) {
     const leave = await this.prisma.leaveRequest.findUnique({
       where: { id: leaveId },
-      include: { employee: true },
     });
     if (!leave) throw new NotFoundException("Ta'til so'rovi topilmadi");
     if (hospitalId && leave.hospitalId !== hospitalId)
@@ -358,60 +351,92 @@ export class LeaveService {
     // Jadval kunlarini WORKING ga qaytarish
     await this.revertScheduleFromLeave(leave);
 
-    // Xodim statusini ACTIVE ga qaytarish
-    await this.prisma.employee.update({
-      where: { id: leave.employeeId },
-      data: { status: EmployeeStatus.ACTIVE },
-    });
-
-    this.logger.log(`Employee → ACTIVE (revoked): ${leave.employee.fullName}`);
-
-    return this.prisma.leaveRequest.update({
+    const updated = await this.prisma.leaveRequest.update({
       where: { id: leaveId },
       data: {
         status: LeaveStatus.CANCELLED,
         reviewNote: 'Bosh vrach tomonidan qaytarildi',
       },
+      include: { employee: true },
     });
+    await this.syncEmployeeStatus(leave.employeeId);
+
+    this.telegram
+      .notifyLeaveRequest(updated, 'REVOKED')
+      .catch((e) =>
+        this.logger.warn(`Telegram leave revoke notify failed: ${e.message}`),
+      );
+    if (updated.employee.userId) {
+      this.push
+        .notifyLeaveReviewed(
+          updated.employee.userId,
+          'REVOKED',
+          updated.type,
+          updated.id,
+        )
+        .catch((e) =>
+          this.logger.warn(`Push leave revoked failed: ${e?.message ?? e}`),
+        );
+    }
+
+    this.logger.log(`Leave revoked: ${updated.employee.fullName}`);
+    return updated;
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // CRON tomonidan chaqiriladi — muddati o'tgan ta'tillarni yakunlash
+  // CRON tomonidan chaqiriladi — muddati o'tgan ta'tillarni yakunlash va
+  // xodim statuslarini bugungi ta'tillarga moslash
   // ─────────────────────────────────────────────────────────────────────────────
 
   async completeExpiredLeaves(): Promise<void> {
     const todayStart = dayjs().tz(TZ).startOf('day').toDate();
 
-    const expired = await this.prisma.leaveRequest.findMany({
+    const expired = await this.prisma.leaveRequest.updateMany({
       where: {
         status: LeaveStatus.APPROVED,
         endDate: { lt: todayStart },
       },
-      include: { employee: true },
+      data: { status: LeaveStatus.COMPLETED },
     });
-
-    if (!expired.length) return;
-
-    for (const leave of expired) {
-      // LeaveRequest → COMPLETED
-      await this.prisma.leaveRequest.update({
-        where: { id: leave.id },
-        data: { status: LeaveStatus.COMPLETED },
-      });
-
-      // Xodim → ACTIVE (faqat ON_LEAVE bo'lsa)
-      if (leave.employee.status === EmployeeStatus.ON_LEAVE) {
-        await this.prisma.employee.update({
-          where: { id: leave.employeeId },
-          data: { status: EmployeeStatus.ACTIVE },
-        });
-        this.logger.log(`Ta'til tugadi → ACTIVE: ${leave.employee.fullName}`);
-      }
-    }
+    const synced = await this.syncEmployeeStatus();
 
     this.logger.log(
-      `completeExpiredLeaves: ${expired.length} ta ta'til yakunlandi`,
+      `completeExpiredLeaves: ${expired.count} ta ta'til yakunlandi, ` +
+        `${synced.started} xodim ta'tilga chiqdi, ${synced.returned} qaytdi`,
     );
+  }
+
+  /**
+   * ON_LEAVE — faqat bugun tasdiqlangan ta'tilda bo'lganlar. Kelajakdagi
+   * ta'til statusni o'zgartirmaydi: u boshlangan kuni cron almashtiradi.
+   * `employeeId` berilmasa — barcha xodimlar.
+   */
+  private async syncEmployeeStatus(employeeId?: string) {
+    const today = dayjs().tz(TZ).startOf('day').toDate();
+    const onLeaveToday = {
+      status: LeaveStatus.APPROVED,
+      startDate: { lte: today },
+      endDate: { gte: today },
+    };
+    const scope = { ...(employeeId && { id: employeeId }), firedAt: null };
+
+    const started = await this.prisma.employee.updateMany({
+      where: {
+        ...scope,
+        status: EmployeeStatus.ACTIVE,
+        leaveRequests: { some: onLeaveToday },
+      },
+      data: { status: EmployeeStatus.ON_LEAVE },
+    });
+    const returned = await this.prisma.employee.updateMany({
+      where: {
+        ...scope,
+        status: EmployeeStatus.ON_LEAVE,
+        leaveRequests: { none: onLeaveToday },
+      },
+      data: { status: EmployeeStatus.ACTIVE },
+    });
+    return { started: started.count, returned: returned.count };
   }
 
   // ─────────────────────────────────────────────────────────────────────────────

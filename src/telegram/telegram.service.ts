@@ -2639,7 +2639,7 @@ export class TelegramService implements OnModuleInit {
    */
   async notifyLeaveRequest(
     leave: any,
-    action: 'CREATED' | 'APPROVED' | 'REJECTED',
+    action: 'CREATED' | 'APPROVED' | 'REJECTED' | 'REVOKED',
   ): Promise<void> {
     if (!this.bot) return;
 
@@ -2717,13 +2717,16 @@ export class TelegramService implements OnModuleInit {
       if (!employee?.telegramChatId) return;
 
       const isApproved = action === 'APPROVED';
-      const emoji = isApproved ? '✅' : '❌';
+      const isRevoked = action === 'REVOKED';
+      const emoji = isApproved ? '✅' : isRevoked ? '⚠️' : '❌';
       const message = await this.inChat(
         employee.telegramChatId,
         () =>
           bt('n.leaveDecided', {
             emoji,
-            status: isApproved ? bt('n.approved') : bt('b.165'),
+            status: bt(
+              isApproved ? 'n.approved' : isRevoked ? 'n.revoked' : 'b.165',
+            ),
           }) +
           bt('b.161', { typeLabel: typeLabelOf() }) +
           bt('b.162', { startStr, endStr, daysCount: leave.daysCount }) +

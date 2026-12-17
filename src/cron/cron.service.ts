@@ -1030,7 +1030,7 @@ export class CronService {
 
   /**
    * Har kuni 01:00 da — muddati o'tgan ta'tillarni COMPLETED ga o'tkazadi
-   * va xodim statusini ACTIVE ga qaytaradi
+   * va xodim statusini moslaydi (ta'til boshlansa ON_LEAVE, tugasa ACTIVE)
    */
   @Cron('0 1 * * *', { timeZone: TZ })
   @CronLock('cron.completeExpiredLeaves', 30 * 60_000)

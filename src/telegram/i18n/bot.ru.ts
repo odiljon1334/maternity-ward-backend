@@ -285,6 +285,7 @@ export const botRu: Record<keyof typeof botUz, string> = {
   'n.leaveReq': '{emoji} <b>Заявка на отпуск</b>\n\n',
   'n.leaveDecided': '{emoji} <b>Ваша заявка на отпуск {status}</b>\n\n',
   'n.approved': 'ОДОБРЕНА',
+  'n.revoked': 'ОТМЕНЕНА',
   'cr.1': '✅ <b>{todayStr} — состояние на 10:00</b>\n\n',
   'cr.2': 'Все <b>{length}</b> сотрудников дневной смены пришли вовремя! 🎉',
   'cr.3': '⏰ <b>Отчёт об опозданиях — {todayStr}</b>\n\n',
