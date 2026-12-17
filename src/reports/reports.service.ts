@@ -81,6 +81,10 @@ export class ReportsService {
           },
           orderBy: { workDate: 'asc' },
         },
+        schedules: {
+          where: { date: { gte: startDate, lte: endDate } },
+          select: { date: true, status: true },
+        },
       },
       orderBy: [{ department: { name: 'asc' } }, { fullName: 'asc' }],
     });
@@ -167,6 +171,17 @@ export class ReportsService {
       LATE_EARLY: 'FFFCE4EC',
     };
 
+    // Davomat yozuvi yo'q kun: grafikdagi ta'til, kasallik, dam olish
+    const scheduleSymbols: Record<string, string> = {
+      DAY_OFF: '○',
+      HOLIDAY: '○',
+      VACATION: 'ОТ',
+      SICK: 'Б',
+      MATERNITY_LEAVE: 'Р',
+      TRAINING: 'ПК',
+      OTHER_ABSENCE: 'ДО',
+    };
+
     employees.forEach((emp, idx) => {
       const row = sheet.getRow(idx + 3);
 
@@ -176,6 +191,10 @@ export class ReportsService {
         const day = new Date(a.workDate).getDate();
         attMap.set(day, a);
       });
+
+      const scheduleMap = new Map(
+        emp.schedules.map((s) => [new Date(s.date).getDate(), s.status]),
+      );
 
       let daysWorked = 0;
       let daysAbsent = 0;
@@ -217,12 +236,18 @@ export class ReportsService {
         const att = attMap.get(d);
         // Grafik yagona manba: shanba/yakshanba ham ish kuni bo'lishi mumkin.
         // Davomat yozuvi bo'lsa — holati ko'rsatiladi, bo'lmasa dam olish.
-        if (!att && isWeekend) {
-          cell.value = '○';
+        const planned = scheduleMap.get(d);
+        const symbol = planned
+          ? scheduleSymbols[planned]
+          : isWeekend
+            ? '○'
+            : undefined;
+        if (!att && symbol) {
+          cell.value = symbol;
           cell.fill = {
             type: 'pattern',
             pattern: 'solid',
-            fgColor: { argb: 'FFF5F5F5' },
+            fgColor: { argb: symbol === '○' ? 'FFF5F5F5' : 'FFE3F2FD' },
           };
         } else if (att) {
           cell.value = statusSymbols[att.status] || '?';
@@ -272,8 +297,13 @@ export class ReportsService {
     legendRow.getCell(1).value = 'Belgilar:';
     legendRow.getCell(1).font = { bold: true };
     legendRow.getCell(2).value =
-      '✓ = Keldi  |  K = Kechikdi  |  E = Erta ketdi  |  — = Kelmadi  |  ○ = Dam olish kuni  |  ? = Kirish qaydi yo‘q, tekshirish kerak';
-    sheet.mergeCells(employees.length + 4, 2, employees.length + 4, 10);
+      '✓ = Keldi  |  K = Kechikdi  |  E = Erta ketdi  |  — = Kelmadi  |  ○ = Dam olish kuni  |  ОТ = Ta’til  |  Б = Kasallik  |  Р = Tug‘ruq ta’tili  |  ПК = Malaka oshirish  |  ДО = Haqsiz ta’til yoki boshqa sabab  |  ? = Kirish qaydi yo‘q, tekshirish kerak';
+    sheet.mergeCells(
+      employees.length + 4,
+      2,
+      employees.length + 4,
+      daysInMonth + 8,
+    );
 
     return workbook.xlsx.writeBuffer() as Promise<ExcelJS.Buffer>;
   }

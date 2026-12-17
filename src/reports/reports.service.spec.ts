@@ -247,6 +247,14 @@ describe('ReportsService.generateAttendanceExcel', () => {
       department: { name: 'Test bo‘lim' },
       position: { name: 'Test lavozim' },
       attendances,
+      schedules: [
+        { date: new Date(2026, 8, 14), status: 'VACATION' },
+        { date: new Date(2026, 8, 15), status: 'VACATION' },
+        { date: new Date(2026, 8, 16), status: 'SICK' },
+        { date: new Date(2026, 8, 17), status: 'DAY_OFF' },
+        { date: new Date(2026, 8, 19), status: 'SICK' },
+        { date: new Date(2026, 8, 20), status: 'WORKING' },
+      ],
     };
     const svc = new ReportsService(
       makeFakePrisma([employee]) as any,
@@ -266,6 +274,12 @@ describe('ReportsService.generateAttendanceExcel', () => {
     expect(row.getCell(5).value).toBe(14); // jami ish kuni
     expect(row.getCell(6).value).toBe(13); // keldi
     expect(row.getCell(7).value).toBe(1); // kelmadi
+
+    // Davomat yozuvi grafikdan ustun; yozuv yo'q kunda grafik holati chiqadi
+    const day = (d: number) => row.getCell(8 + d).value;
+    expect([14, 15, 16, 17, 18, 19, 20, 26].map(day)).toEqual(
+      ['—', 'ОТ', 'Б', '○', '', 'Б', '', '○'], // 19, 20, 26 — dam olish kunlari
+    );
   });
 });
 
