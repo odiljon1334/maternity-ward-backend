@@ -310,6 +310,28 @@ export class PushService {
       );
   }
 
+  /** Rahbar xodimning grafigini o'zgartirganda */
+  async notifyScheduleChanged(userId: string, body: string, tag: string) {
+    const title = "Grafigingiz o'zgardi 📅";
+    await this.sendToUser(userId, {
+      title,
+      body,
+      url: '/dashboard/my-schedule',
+      tag: `schedule-${tag}`,
+    });
+    await this.notifications
+      .create({
+        type: NotificationType.ALERT,
+        title,
+        message: body,
+        userId,
+        metadata: { kind: 'schedule-changed' },
+      })
+      .catch((e) =>
+        this.logger.warn(`Notification persist failed: ${e?.message ?? e}`),
+      );
+  }
+
   /** Bugungi check-in eslatmasi (kun boshida) */
   async notifyCheckinReminder(hospitalId: string) {
     const title = 'Bugungi ish kuni boshlandi 🏥';

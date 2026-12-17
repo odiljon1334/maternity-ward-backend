@@ -17,6 +17,9 @@ import { calcAutoLunch } from '../common/utils/shift.util';
 import { Prisma, ShiftType, ScheduleStatus } from '@prisma/client';
 import { buildUzbekSearchVariants } from '../common/utils/uzbek-search.util';
 import { isLeaveWrittenSchedule } from '../leave/leave.service';
+import { PushService } from '../push/push.service';
+import { TelegramService } from '../telegram/telegram.service';
+import { bt } from '../telegram/i18n';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -35,6 +38,20 @@ const ROLLOVER_STATUSES: ScheduleStatus[] = [
   ScheduleStatus.DAY_OFF,
 ];
 
+/** Xodim uchun kun o'zgardimi: holat yoki (ish kunida) smena boshqa bo'ldi */
+const dayChanged = (
+  old: { status: ScheduleStatus; shiftId: string | null },
+  next: { status?: ScheduleStatus; shiftId?: string | null },
+) => {
+  const status = next.status ?? old.status;
+  return (
+    status !== old.status ||
+    (status === 'WORKING' &&
+      next.shiftId !== undefined &&
+      next.shiftId !== old.shiftId)
+  );
+};
+
 type MonthlyScheduleFilter = 'all' | 'with' | 'without';
 
 interface MonthlyScheduleListFilters {
@@ -46,7 +63,72 @@ interface MonthlyScheduleListFilters {
 @Injectable()
 export class SchedulesService {
   private readonly logger = new Logger(SchedulesService.name);
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly push?: PushService,
+    private readonly telegram?: TelegramService,
+  ) {}
+
+  /**
+   * Oldin qo'yilgan kun o'zgarsa xodimga xabar. O'tgan kunlar va yangi
+   * yaratilgan grafik uchun xabar yo'q. Xato bo'lsa grafik saqlanib qolaveradi.
+   */
+  private async notifyChanged(employeeId: string, dates: Date[]) {
+    if (!this.push) return;
+    const today = DateUtil.startOfDay(new Date());
+    const days = dates.filter((d) => d >= today);
+    if (!days.length) return;
+    try {
+      const employee = await this.prisma.employee.findUnique({
+        where: { id: employeeId },
+        select: {
+          firedAt: true,
+          userId: true,
+          telegramChatId: true,
+          telegramReminders: true,
+          schedules: {
+            where: { date: days[0] },
+            select: {
+              status: true,
+              shift: { select: { startTime: true, endTime: true } },
+            },
+          },
+        },
+      });
+      if (!employee || employee.firedAt) return;
+
+      const row = days.length === 1 ? employee.schedules[0] : undefined;
+      const day = dayjs(days[0]).tz(TZ).format('DD.MM.YYYY');
+      const time = row?.shift
+        ? `${row.shift.startTime}–${row.shift.endTime}`
+        : '';
+      let body = `Grafigingizda ${days.length} kun o'zgardi. Tekshirib ko'ring`;
+      let text = () => bt('sg.many', { n: days.length });
+      if (row?.status === 'WORKING' && time) {
+        body = `${day} — ish kuni, ${time}`;
+        text = () => bt('sg.work', { day, time });
+      } else if (row?.status === 'DAY_OFF') {
+        body = `${day} — dam olish kuni`;
+        text = () => bt('sg.off', { day });
+      }
+
+      if (employee.telegramChatId && employee.telegramReminders) {
+        await this.telegram?.sendPersonal(
+          employee.telegramChatId,
+          () => bt('sg.title') + text(),
+        );
+      }
+      if (employee.userId) {
+        await this.push.notifyScheduleChanged(
+          employee.userId,
+          body,
+          days.length === 1 ? day : 'many',
+        );
+      }
+    } catch (e: any) {
+      this.logger.warn(`Schedule change notify failed: ${e?.message ?? e}`);
+    }
+  }
 
   // ──────────────────────────────────────────
   // GET my schedule (current user's employee)
@@ -334,6 +416,7 @@ export class SchedulesService {
       note?: string | null;
     }> = [];
 
+    const changedDates: Date[] = [];
     // Bir xil qiymatga ega yozuvlarni bitta updateMany ga birlashtiramiz
     const updateGroups = new Map<
       string,
@@ -375,6 +458,8 @@ export class SchedulesService {
         );
       }
 
+      if (dayChanged(existing, entry)) changedDates.push(entry.date);
+
       const key = JSON.stringify(data);
       const group = updateGroups.get(key);
       if (group) group.ids.push(existing.id);
@@ -398,6 +483,7 @@ export class SchedulesService {
       });
       updated += res.count;
     }
+    void this.notifyChanged(employeeId, changedDates);
 
     return { created, updated };
   }
@@ -781,7 +867,14 @@ export class SchedulesService {
     if (patch.shiftId !== undefined || patch.status !== undefined) {
       patch.expectedStartAt = null;
     }
-    return this.prisma.schedule.update({ where: { id }, data: patch });
+    const updated = await this.prisma.schedule.update({
+      where: { id },
+      data: patch,
+    });
+    if (dayChanged(entry, patch)) {
+      void this.notifyChanged(entry.employeeId, [entry.date]);
+    }
+    return updated;
   }
 
   // ──────────────────────────────────────────
@@ -1147,13 +1240,20 @@ export class SchedulesService {
     const empIds = [...new Set(parsedRows.map((r) => r.empId))];
     const existing = await this.prisma.schedule.findMany({
       where: { date: { gte: mStart, lte: mEnd }, employeeId: { in: empIds } },
-      select: { id: true, employeeId: true, date: true },
+      select: {
+        id: true,
+        employeeId: true,
+        date: true,
+        status: true,
+        shiftId: true,
+      },
     });
-    const existingMap = new Map<string, string>();
+    const existingMap = new Map<string, (typeof existing)[number]>();
+    const changedDates = new Map<string, Date[]>();
     for (const s of existing) {
       existingMap.set(
         `${s.employeeId}:${dayjs(s.date).format('YYYY-MM-DD')}`,
-        s.id,
+        s,
       );
     }
 
@@ -1186,11 +1286,15 @@ export class SchedulesService {
         }
 
         const dateStart = DateUtil.startOfDay(date);
-        const existingId = existingMap.get(`${row.empId}:${dateStr}`);
+        const old = existingMap.get(`${row.empId}:${dateStr}`);
 
-        if (existingId) {
+        if (old) {
+          if (dayChanged(old, { status, shiftId })) {
+            const dates = changedDates.get(row.empId) ?? [];
+            changedDates.set(row.empId, [...dates, old.date]);
+          }
           toUpdate.push({
-            id: existingId,
+            id: old.id,
             ...(shiftId && { shiftId }),
             status,
           });
@@ -1236,6 +1340,13 @@ export class SchedulesService {
         ),
       );
     }
+
+    // Navbat bilan: yuzlab xodimga bir vaqtda yuborilmaydi
+    void (async () => {
+      for (const [empId, dates] of changedDates) {
+        await this.notifyChanged(empId, dates);
+      }
+    })();
 
     const updated = toUpdate.length;
     this.logger.log(

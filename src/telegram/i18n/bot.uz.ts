@@ -278,6 +278,10 @@ export const botUz = {
   'n.leaveReq': '{emoji} <b>Ta’til so‘rovi</b>\n\n',
   'n.leaveDecided': '{emoji} <b>Ta’til so‘rovingiz {status}</b>\n\n',
   'n.approved': 'TASDIQLANDI',
+  'sg.title': '📅 <b>Grafigingiz o‘zgardi</b>\n\n',
+  'sg.work': '{day} — ish kuni, {time}',
+  'sg.off': '{day} — dam olish kuni',
+  'sg.many': '{n} kun o‘zgardi. Ilovadagi grafigingizni tekshirib ko‘ring.',
   'n.revoked': 'BEKOR QILINDI',
   'cr.1': '✅ <b>{todayStr} — 10:00 holati</b>\n\n',
   'cr.2':

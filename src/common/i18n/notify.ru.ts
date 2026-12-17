@@ -15,6 +15,7 @@ export const NOTIFY_RU: Record<string, string> = {
   "Tug'ruq ta'tili": 'Декретный отпуск',
   "Haqsiz ta'til": 'Отпуск без содержания',
   'Maosh hisoblandi 💰': 'Зарплата рассчитана 💰',
+  "Grafigingiz o'zgardi 📅": 'Ваш график изменён 📅',
   'Maosh tasdiqlandi 💰': 'Зарплата утверждена 💰',
   'Bugungi ish kuni boshlandi 🏥': 'Рабочий день начался 🏥',
   'Iltimos, check-in qilishni unutmang':
@@ -104,6 +105,12 @@ export const NOTIFY_TEMPLATES_RU: [string, string][] = [
   [
     "{0} so'rovingiz bekor qilindi. Grafigingizni tekshiring",
     'Ваша заявка ({0}) отменена. Проверьте свой график',
+  ],
+  ['{0} — ish kuni, {1}', '{0} — рабочий день, {1}'],
+  ['{0} — dam olish kuni', '{0} — выходной'],
+  [
+    "Grafigingizda {0} kun o'zgardi. Tekshirib ko'ring",
+    'Дней с изменениями в вашем графике: {0}. Проверьте его',
   ],
   ["{0} {1} — {2} so'm", '{0} {1} — {2} сум'],
   [
