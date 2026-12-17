@@ -594,7 +594,7 @@ export class PayrollService {
 
     const employees = await this.prisma.employee.findMany({
       where,
-      select: { id: true, userId: true, fullName: true },
+      select: { id: true, fullName: true },
     });
 
     const results: {
@@ -605,8 +605,6 @@ export class PayrollService {
       fullName?: string;
       incompleteDates?: string[];
     }[] = [];
-    const userIdMap: Record<string, string | null> = {};
-    for (const e of employees) userIdMap[e.id] = e.userId;
 
     for (const emp of employees) {
       try {
@@ -616,18 +614,6 @@ export class PayrollService {
           status: 'ok',
           netSalary: Number(record?.netSalary ?? 0),
         });
-        // Push xabarnoma — xodimga maosh hisoblandi
-        const uid = userIdMap[emp.id];
-        if (uid) {
-          this.push
-            .notifyPayrollGenerated(
-              uid,
-              month,
-              year,
-              Number(record?.netSalary ?? 0),
-            )
-            .catch(() => null);
-        }
       } catch (e) {
         results.push({
           employeeId: emp.id,
@@ -687,10 +673,24 @@ export class PayrollService {
         "Kirish qaydi yo'q davomat tekshirilmaguncha maoshni tasdiqlab bo'lmaydi",
       );
     }
-    return this.prisma.payrollRecord.update({
+    const approved = await this.prisma.payrollRecord.update({
       where: { id },
       data: { status: 'APPROVED', approvedAt: new Date() },
+      include: { employee: { select: { userId: true } } },
     });
+    // Xodimga faqat tasdiqlangan summa boradi: DRAFT qayta hisobda o'zgaradi
+    const { employee, ...result } = approved;
+    if (employee.userId) {
+      this.push
+        .notifyPayrollApproved(
+          employee.userId,
+          result.month,
+          result.year,
+          Number(result.netSalary),
+        )
+        .catch(() => null);
+    }
+    return result;
   }
 
   // ──────────────────────────────────────────

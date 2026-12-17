@@ -261,8 +261,8 @@ export class PushService {
       );
   }
 
-  /** Maosh hisoblanganda xodimni xabardor qilish */
-  async notifyPayrollGenerated(
+  /** Maosh tasdiqlanganda xodimni xabardor qilish */
+  async notifyPayrollApproved(
     userId: string,
     month: number,
     year: number,
@@ -283,7 +283,7 @@ export class PushService {
       'Noyabr',
       'Dekabr',
     ];
-    const title = 'Maosh hisoblandi 💰';
+    const title = 'Maosh tasdiqlandi 💰';
     const body = `${MONTHS[month]} ${year} — ${Math.round(netSalary).toLocaleString('ru-RU')} so'm`;
 
     await this.sendToUser(userId, {

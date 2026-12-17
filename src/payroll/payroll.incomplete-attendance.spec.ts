@@ -72,4 +72,49 @@ describe('Incomplete attendance payroll guard', () => {
       }),
     ]);
   });
+
+  it('notifies the employee on approval, never on calculation', async () => {
+    const draft = {
+      id: 'payroll-1',
+      employeeId: 'employee-1',
+      month: 10,
+      year: 2026,
+      netSalary: 4500000,
+      status: 'DRAFT',
+    };
+    const prisma: any = {
+      employee: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'employee-1', fullName: 'Test Xodim' }]),
+      },
+      attendanceRecord: { findMany: jest.fn().mockResolvedValue([]) },
+      payrollRecord: {
+        findFirst: jest.fn().mockResolvedValue(draft),
+        update: jest.fn().mockResolvedValue({
+          ...draft,
+          status: 'APPROVED',
+          employee: { userId: 'user-1' },
+        }),
+      },
+    };
+    const notifyPayrollApproved = jest.fn().mockResolvedValue(undefined);
+    const service = new PayrollService(prisma, {
+      notifyPayrollApproved,
+    } as any);
+    jest.spyOn(service, 'createOrUpdate').mockResolvedValue(draft as any);
+
+    await service.generateMonthlyPayroll(10, 2026);
+    expect(notifyPayrollApproved).not.toHaveBeenCalled();
+
+    const result = await service.approve(draft.id);
+    expect(notifyPayrollApproved).toHaveBeenCalledTimes(1);
+    expect(notifyPayrollApproved).toHaveBeenCalledWith(
+      'user-1',
+      10,
+      2026,
+      4500000,
+    );
+    expect(result).not.toHaveProperty('employee');
+  });
 });

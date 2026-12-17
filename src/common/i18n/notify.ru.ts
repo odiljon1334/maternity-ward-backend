@@ -14,6 +14,7 @@ export const NOTIFY_RU: Record<string, string> = {
   "Tug'ruq ta'tili": 'Декретный отпуск',
   "Haqsiz ta'til": 'Отпуск без содержания',
   'Maosh hisoblandi 💰': 'Зарплата рассчитана 💰',
+  'Maosh tasdiqlandi 💰': 'Зарплата утверждена 💰',
   'Bugungi ish kuni boshlandi 🏥': 'Рабочий день начался 🏥',
   'Iltimos, check-in qilishni unutmang':
     'Пожалуйста, не забудьте отметить приход',
