@@ -118,3 +118,44 @@ describe('Incomplete attendance payroll guard', () => {
     expect(result).not.toHaveProperty('employee');
   });
 });
+
+describe('PayrollService.markPaid', () => {
+  const setup = (count: number, found = true) => {
+    const prisma: any = {
+      payrollRecord: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(found ? { id: 'payroll-1' } : null),
+        updateMany: jest.fn().mockResolvedValue({ count }),
+      },
+    };
+    return { prisma, service: new PayrollService(prisma, {} as any) };
+  };
+
+  it('marks only an approved record of the caller hospital', async () => {
+    const { prisma, service } = setup(1);
+    const result = await service.markPaid('payroll-1', 'hospital-1');
+    expect(prisma.payrollRecord.findFirst).toHaveBeenCalledWith({
+      where: { id: 'payroll-1', employee: { hospitalId: 'hospital-1' } },
+    });
+    expect(prisma.payrollRecord.updateMany).toHaveBeenCalledWith({
+      where: { id: 'payroll-1', status: 'APPROVED' },
+      data: { status: 'PAID', paidAt: expect.any(Date) },
+    });
+    expect(result.status).toBe('PAID');
+  });
+
+  it('rejects a draft or already paid record', async () => {
+    await expect(setup(0).service.markPaid('payroll-1')).rejects.toThrow(
+      'Faqat tasdiqlangan',
+    );
+  });
+
+  it('does not touch a record of another hospital', async () => {
+    const { prisma, service } = setup(1, false);
+    await expect(service.markPaid('payroll-1', 'hospital-2')).rejects.toThrow(
+      'topilmadi',
+    );
+    expect(prisma.payrollRecord.updateMany).not.toHaveBeenCalled();
+  });
+});

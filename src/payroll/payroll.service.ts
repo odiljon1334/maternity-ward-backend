@@ -694,6 +694,27 @@ export class PayrollService {
   }
 
   // ──────────────────────────────────────────
+  // MARK AS PAID — faqat belgi, pul o'tkazilmaydi
+  // ──────────────────────────────────────────
+  async markPaid(id: string, hospitalId?: string | null) {
+    const record = await this.prisma.payrollRecord.findFirst({
+      where: { id, ...(hospitalId && { employee: { hospitalId } }) },
+    });
+    if (!record) throw new NotFoundException('Maosh yozuvi topilmadi');
+    const paid = { status: 'PAID' as const, paidAt: new Date() };
+    // Ikki marta bosilsa birinchi to'lov sanasi saqlanib qoladi
+    const { count } = await this.prisma.payrollRecord.updateMany({
+      where: { id, status: 'APPROVED' },
+      data: paid,
+    });
+    if (!count)
+      throw new ConflictException(
+        "Faqat tasdiqlangan maoshni to'langan deb belgilash mumkin",
+      );
+    return { ...record, ...paid };
+  }
+
+  // ──────────────────────────────────────────
   // GET payroll list
   // ──────────────────────────────────────────
   async findAll(

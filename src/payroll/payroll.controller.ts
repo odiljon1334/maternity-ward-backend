@@ -179,6 +179,16 @@ export class PayrollController {
     return this.service.approve(id, hospitalId);
   }
 
+  @Put('pay/:id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.DIRECTOR)
+  @RequirePermission('payroll.approve')
+  markPaid(
+    @Param('id') id: string,
+    @CurrentUser('hospitalId') hospitalId: string | null,
+  ) {
+    return this.service.markPaid(id, hospitalId);
+  }
+
   // ── DINAMIK PARAMETRLI ROUTELAR (DOIM PASTDA BO'LISHI KERAK) ──
 
   @Get('preview/:employeeId')

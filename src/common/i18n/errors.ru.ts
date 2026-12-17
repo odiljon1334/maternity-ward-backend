@@ -320,6 +320,8 @@ export const ERRORS_RU: Record<string, string> = {
   'Maosh yozuvi topilmadi': 'Запись о зарплате не найдена',
   'Faqat DRAFT holatdagilarni tasdiqlash mumkin':
     'Утвердить можно только записи в статусе DRAFT',
+  "Faqat tasdiqlangan maoshni to'langan deb belgilash mumkin":
+    'Отметить выплаченной можно только утверждённую зарплату',
   "Kirish qaydi yo'q davomat tekshirilmaguncha maoshni tasdiqlab bo'lmaydi":
     'Нельзя утвердить зарплату, пока не проверена посещаемость без отметки входа',
   'Bu lavozim mavjud': 'Такая должность уже существует',
