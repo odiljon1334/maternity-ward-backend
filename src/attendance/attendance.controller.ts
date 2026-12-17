@@ -158,14 +158,23 @@ export class AttendanceController {
   @Post('manual-checkin')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.DIRECTOR)
   manualCheckIn(
-    @Body() body: { employeeId: string; checkInTime: string; note?: string },
+    @Body()
+    body: {
+      employeeId: string;
+      checkInTime: string;
+      note?: string;
+      workDate?: string;
+    },
     @CurrentUser('hospitalId') hospitalId: string | null,
+    @CurrentUser('sub') userId: string,
   ) {
     return this.service.manualCheckIn(
       body.employeeId,
       body.checkInTime,
       body.note,
       hospitalId,
+      body.workDate,
+      userId,
     );
   }
 

@@ -40,4 +40,36 @@ describe('Incomplete attendance payroll guard', () => {
     ).rejects.toThrow('tekshirilmaguncha');
     expect(update).not.toHaveBeenCalled();
   });
+  it('tells the manager who was skipped and which days to fix', async () => {
+    const prisma: any = {
+      employee: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'employee-1', userId: null, fullName: 'Test Xodim' },
+          ]),
+        findUnique: jest.fn().mockResolvedValue({ id: 'employee-1' }),
+      },
+      attendanceRecord: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            ...attendance,
+            employeeId: 'employee-1',
+            workDate: new Date('2026-10-12T00:00:00+05:00'),
+          },
+        ]),
+      },
+    };
+    const { results } = await new PayrollService(
+      prisma,
+      {} as any,
+    ).generateMonthlyPayroll(10, 2026);
+    expect(results).toEqual([
+      expect.objectContaining({
+        status: 'error',
+        fullName: 'Test Xodim',
+        incompleteDates: ['2026-10-12'],
+      }),
+    ]);
+  });
 });

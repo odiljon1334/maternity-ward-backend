@@ -594,10 +594,17 @@ export class PayrollService {
 
     const employees = await this.prisma.employee.findMany({
       where,
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, fullName: true },
     });
 
-    const results = [];
+    const results: {
+      employeeId: string;
+      status: 'ok' | 'error';
+      netSalary?: number;
+      error?: string;
+      fullName?: string;
+      incompleteDates?: string[];
+    }[] = [];
     const userIdMap: Record<string, string | null> = {};
     for (const e of employees) userIdMap[e.id] = e.userId;
 
@@ -625,8 +632,28 @@ export class PayrollService {
         results.push({
           employeeId: emp.id,
           status: 'error',
+          fullName: emp.fullName,
           error: e instanceof Error ? e.message : String(e),
         });
+      }
+    }
+
+    // Maoshsiz qolganlar uchun rahbar aynan qaysi kunni tuzatishi kerakligi
+    const failed = results.filter((r) => r.status === 'error');
+    if (failed.length) {
+      const days = await this.prisma.attendanceRecord.findMany({
+        where: {
+          employeeId: { in: failed.map((r) => r.employeeId) },
+          workDate: { gte: monthStart, lte: monthEnd },
+          status: 'INCOMPLETE',
+        },
+        select: { employeeId: true, workDate: true },
+        orderBy: { workDate: 'asc' },
+      });
+      for (const r of failed) {
+        r.incompleteDates = days
+          .filter((d) => d.employeeId === r.employeeId)
+          .map((d) => DateUtil.toTz(d.workDate).format('YYYY-MM-DD'));
       }
     }
 

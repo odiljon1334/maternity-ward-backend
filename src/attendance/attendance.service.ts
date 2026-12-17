@@ -1674,6 +1674,8 @@ export class AttendanceService {
     checkInTime: string,
     note?: string,
     hospitalId?: string | null,
+    workDateInput?: string,
+    actorId?: string,
   ) {
     // XAVFSIZLIK (3-paket): faqat o'z muassasasi xodimi
     const emp = await this.prisma.employee.findFirst({
@@ -1690,7 +1692,13 @@ export class AttendanceService {
         "Kelish vaqti kelajakda bo'lishi mumkin emas",
       );
     }
-    const workDate = DateUtil.startOfDay(eventDate);
+    // Tungi smenaga yarim tundan keyin kelgan xodim: davomat smena boshlangan
+    // kunga tegishli, shuning uchun kun alohida yuboriladi
+    const workDate = DateUtil.startOfDay(workDateInput || eventDate);
+    const sinceDayStart = eventDate.getTime() - workDate.getTime();
+    if (!(sinceDayStart >= 0 && sinceDayStart < 36 * 3600_000)) {
+      throw new BadRequestException('Kelish vaqti shu ish kuniga mos emas');
+    }
     const schedule = await this.findTodaySchedule(
       employeeId,
       workDate,
@@ -1714,6 +1722,21 @@ export class AttendanceService {
     const existing = await this.prisma.attendanceRecord.findFirst({
       where: { employeeId, workDate },
     });
+
+    const audit = () =>
+      this.auditLog.log({
+        userId: actorId,
+        hospitalId: emp.hospitalId,
+        action: 'MANUAL_CHECK_IN',
+        entity: 'AttendanceRecord',
+        entityId: employeeId,
+        details: {
+          employeeId,
+          workDate,
+          checkIn: eventDate,
+          previousCheckIn: existing?.checkIn ?? null,
+        },
+      });
 
     if (existing) {
       if (existing.checkOut && eventDate > existing.checkOut) {
@@ -1739,7 +1762,7 @@ export class AttendanceService {
             schedule?.shift?.lunchEnd,
           )
         : 0;
-      return this.prisma.attendanceRecord.update({
+      const updated = await this.prisma.attendanceRecord.update({
         where: { id: existing.id },
         data: {
           checkIn: eventDate,
@@ -1752,9 +1775,11 @@ export class AttendanceService {
           note,
         },
       });
+      audit();
+      return updated;
     }
 
-    return this.prisma.attendanceRecord.create({
+    const created = await this.prisma.attendanceRecord.create({
       data: {
         employeeId,
         scheduleId: schedule?.id,
@@ -1767,6 +1792,8 @@ export class AttendanceService {
         note,
       },
     });
+    audit();
+    return created;
   }
 
   /**
